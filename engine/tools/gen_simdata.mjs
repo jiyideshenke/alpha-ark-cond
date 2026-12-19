@@ -27,10 +27,11 @@ const { DataSource, normalizeStage } = await import(R('server/sim/simdata.js'));
 const { officialKitKey, skillSpecSource } = await import(R('server/sim/content/index.js'));
 const { traitAttackSpeedRule } = await import(R('server/sim/content/traitMods.js'));
 const data = getData({ log: { warn() {}, error() {}, info() {} } });
-const OPTS = new Set(['--version', '--diy', '--potential']);
+const OPTS = new Set(['--version', '--diy', '--potential', '--loadout']);
 const argv = process.argv.slice(2);
 const out = argv.filter((x, i, a) => !OPTS.has(x) && !OPTS.has(a[i - 1]))[0] || 'simdata.json';
 const diyArg = argv.includes('--diy') ? argv[argv.indexOf('--diy') + 1] : null;
+const loadoutArg = argv.includes('--loadout') ? argv[argv.indexOf('--loadout') + 1] : null;
 // --potential P (1–6; stronghold-rl env_full ECON_POTENTIAL, d446d2d): the seat owns every operator (the season's chess and
 // the 自选 pool) at 潜能 P through the per-player ps.ops — the chess / summon / 自选 defs and `cultivation` at P, 练度 at its
 // default; the file records `potential` (sh_env checks it against ECON_POTENTIAL). Absent: 潜能 6, the output as before.
@@ -39,7 +40,7 @@ if (potArg != null && !/^[1-6]$/.test(potArg)) { console.error(`--potential ${po
 const POT = potArg != null ? +potArg : null;
 // the version's loadout (stronghold-rl econ/version.mjs econPath: econ/loadout.json, or econ/versions/<tag>/ under ECON_VERSION)
 const { econPath } = await import(pathToFileURL(`${ECON}version.mjs`).href);
-const loadoutText = fs.readFileSync(econPath('loadout.json'), 'utf8');
+const loadoutText = fs.readFileSync(loadoutArg || econPath('loadout.json'), 'utf8');
 const LOADOUT = JSON.parse(loadoutText);
 
 const m = new Match({ roomCode: 'EF', mode: 'solo', difficulty: 'ABYSS', modeId: 'mode_single_20', seats: [{ seat: 0, playerId: 'ai_0', name: 'AI', isBot: true, connected: true }],

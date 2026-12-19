@@ -20,10 +20,13 @@ const { attackRangeGrid, loadoutRecord, resolveRecordLoadout } = await import(R(
 const { equippedItemProgress } = await import(R('server/match/itemProgress.js')).catch(() => ({}));
 const B = await import(R('server/match/bot.js'));
 const data = getData({ log: { warn() {}, error() {}, info() {} } });
-const out = process.argv.slice(2).filter((x, i, a) => x !== '--version' && a[i - 1] !== '--version')[0] || 'tables.json';
+const argv = process.argv.slice(2);
+const OPTS = new Set(['--version', '--loadout']);
+const out = argv.filter((x, i, a) => !OPTS.has(x) && !OPTS.has(a[i - 1]))[0] || 'tables.json';
+const loadoutArg = argv.includes('--loadout') ? argv[argv.indexOf('--loadout') + 1] : null;
 // the version's loadout (stronghold-rl econ/version.mjs econPath: econ/loadout.json, or econ/versions/<tag>/ under ECON_VERSION)
 const { econPath } = await import(pathToFileURL(`${ECON}version.mjs`).href);
-const loadoutText = fs.readFileSync(econPath('loadout.json'), 'utf8');
+const loadoutText = fs.readFileSync(loadoutArg || econPath('loadout.json'), 'utf8');
 const LOADOUT = JSON.parse(loadoutText);
 
 const m = new Match({ roomCode: 'EF', mode: 'solo', difficulty: 'ABYSS', modeId: 'mode_single_20', seats: [{ seat: 0, playerId: 'ai_0', name: 'AI', isBot: true, connected: true }],

@@ -1,5 +1,5 @@
 //! Tier-6 chess-id kits of batch d (shared/tier6.js conventions): 6_03 余 (S3), 6_10 妮芙 (S2), 6_14 流明 (S3),
-//! 6_15 仇白 (S1), 6_17 耀骑士临光 (S3). Other skills are todo.
+//! 6_15 仇白 (S1 / S2 / S3), 6_17 耀骑士临光 (S3). Other skills are todo.
 #![allow(unused_imports)]
 use super::*;
 use crate::sim::attack::{DmgOpts, HealOpts};
@@ -141,12 +141,15 @@ pub fn nymph(b: &mut Battle, u: UId) -> Kit {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-/// 6_15 仇白: S1 留羽 (bind, a burst when it ends), S3 问雪 (default spec; S2 todo), 入隙 (target-held gap buff → arts ADDITION), 落英 bind chance, module rider
+/// tier6 groundIn(battle, unit): every targetable enemy in the live range, excluding flyers
+fn qiubai_ground_in(b: &mut Battle, unit: UId) -> Vec<UId> {
+    enemies_in_range_any(b, unit).into_iter().filter(|&e| !b.units[e].is_flying()).collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+/// 6_15 仇白: S1 留羽 (bind, a burst when it ends), S2 承影 (begin/end bursts, ground slow), S3 问雪 (default spec), 入隙 (target-held gap buff → arts ADDITION), 落英 bind chance, module rider
 pub fn qiubai(b: &mut Battle, u: UId) -> Kit {
     let bb = sel_bb(b, u);
-    let chess = b.units[u].def.op().raw.clone();
-    let sid = selected6(b, u, &chess);
-    if sid.as_deref() == Some("skchr_qiubai_2") { todo!("qiubai skill {:?}", sid); }
     let (t0, t1, tb) = (tbb(b, u, 0), tbb(b, u, 1), def_tb(b, u));
     let has_t = t0.get("atk_scale_t").map(|x| !x.is_null()).unwrap_or(false);
     let gap_scale = if has_t { num5(t0.get("atk_scale_t"), 0.0) } else { num5(t0.get("atk_scale"), 0.0) };
@@ -179,16 +182,42 @@ pub fn qiubai(b: &mut Battle, u: UId) -> Kit {
         }),
         ..Default::default()
     };
+    // S2 承影: arts burst on ground enemies in the skill range at start, keep them sluggish, then a physical burst at end.
+    let (begin_scale, end_scale) = (num5(bb.get("sword_begin_atk_scale"), 1.0), num5(bb.get("sword_end_atk_scale"), 1.0));
+    let s2_grid = b.units[u].def.op().skill.as_ref().and_then(|s| s.range_grid.clone()).filter(|g| !g.is_empty());
+    let s2 = SkillSpec {
+        kind: Some("duration".into()),
+        mods: Some(vec![("atkPct".into(), num5(bb.get("atk"), 0.0))]),
+        targeting: s2_grid.clone().map(|g| Targeting { range_grid: Some(g), ..Default::default() }),
+        on_start: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+            let unit = c.unit;
+            for e in qiubai_ground_in(bt, unit) {
+                let atk = bt.units[unit].s().atk;
+                bt.deal_damage(Some(unit), e, DmgOpts { amount: atk * begin_scale, typ: "arts".into(), is_skill: true, tags: vec!["skill".into()], ..Default::default() });
+            }
+        })),
+        on_tick: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+            for e in qiubai_ground_in(bt, c.unit) { bt.apply_status(e, "sluggish", StatusOpts { duration: Some(0.25), source: Some(c.unit), ..Default::default() }); }
+        })),
+        on_end: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+            let unit = c.unit;
+            if c.reason == "death" || !bt.units[unit].alive { return; }
+            for e in qiubai_ground_in(bt, unit) {
+                let atk = bt.units[unit].s().atk;
+                bt.deal_damage(Some(unit), e, DmgOpts { amount: atk * end_scale, typ: "phys".into(), is_skill: true, tags: vec!["skill".into()], ..Default::default() });
+            }
+        })),
+        ..Default::default()
+    };
     // S3 问雪 (the default spec): skill range, ATK +, arts, extra targets, no ranged cut (dmgMul () => 1), ASPD + per attack
     let extra = crate::sim::content::kits::text_count(&b.units[u].def.op().skill.as_ref().map(|s| s.description.clone()).unwrap_or_default(), "额外攻击", "个目标", 0.0);
-    let s3_grid = b.units[u].def.op().skill.as_ref().and_then(|s| s.range_grid.clone()).filter(|g| !g.is_empty());
     let stack: Rc<Cell<f64>> = Rc::new(Cell::new(0.0));
     let (st1, st2, st3) = (stack.clone(), stack.clone(), stack);
     let (max_stack, s3_as) = (num5(bb.get("max_stack_cnt"), 0.0).floor(), num5(bb.get("attack_speed"), 0.0));
     let s3 = SkillSpec {
         kind: Some("duration".into()),
         mods: Some(vec![("atkPct".into(), num5(bb.get("atk"), 0.0))]),
-        targeting: Some(Targeting { max_targets: Some(1.0 + extra), range_grid: s3_grid, ..Default::default() }),
+        targeting: Some(Targeting { max_targets: Some(1.0 + extra), range_grid: s2_grid, ..Default::default() }),
         attack: Some(ProfileOv { dmg_type: Some("arts".into()), dmg_mul_fn: Some(Rc::new(|_: &mut Battle, _: UId, _: UId| 1.0)), ..Default::default() }),
         on_start: Some(Rc::new(move |_bt: &mut Battle, _c: &mut SkillCtx| { st1.set(0.0); })),
         on_attack: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
@@ -200,7 +229,8 @@ pub fn qiubai(b: &mut Battle, u: UId) -> Kit {
         on_end: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| { bt.remove_buff_key(c.unit, "qiubai:snow"); st3.set(0.0); })),
         ..Default::default()
     };
-    let skill = crate::sim::content::kits::select_spec(b, u, Some(s3), vec![("skchr_qiubai_1", s1)]);
+    // skchr_qiubai_3 uses the data-driven default spec above.
+    let skill = crate::sim::content::kits::select_spec(b, u, Some(s3), vec![("skchr_qiubai_1", s1), ("skchr_qiubai_2", s2)]);
     let (prob, t1dur) = (num5(t1.get("prob"), 0.0), num5(t1.get("duration"), 0.0));
     let talents: Vec<crate::sim::content::InstallFn> = if crowd_cnt > 0.0 && crowd_as != 0.0 && !crowd_as.is_nan() {
         vec![Rc::new(move |bt: &mut Battle, unit: UId| {

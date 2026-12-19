@@ -1,5 +1,5 @@
-//! kits/ops/chess_char_6_18-whitw2.js — 荒芜拉普兰德 (char_1038_whitw2): S3 终幕·浩劫 (virtual drones), S2 逐猎狂飙
-//! (V3_1_1's loadout, stronghold-rl ca209a9), 头狼, 叙拉古的荣幸. S1 is todo.
+//! kits/ops/chess_char_6_18-whitw2.js — 荒芜拉普兰德 (char_1038_whitw2): S1 慵怠者悲鸣, S2 逐猎狂飙, S3 终幕·浩劫 (virtual drones)
+//! (V3_1_1's loadout, stronghold-rl ca209a9), 头狼, 叙拉古的荣幸.
 use super::chess3::{aura6, live};
 use super::num;
 use crate::detmath::{atan2, cos, hypot, sin};
@@ -66,7 +66,7 @@ pub fn whitw2(b: &mut Battle, u: UId) -> Kit {
     let bb = Value::Object(d.skill.as_ref().map(|s| s.bb.clone()).unwrap_or_default());
     let (t0, t1) = (super::chess3::t6_pub(b, u, 0), super::chess3::t6_pub(b, u, 1));
     let sid = d.raw.get("skill").and_then(|s| s.get("skillId")).and_then(|x| x.as_str()).map(|s| s.to_string()).or(d.skill.as_ref().map(|s| s.id.clone()));
-    if sid.as_deref() != Some("skchr_whitw2_3") && sid.as_deref() != Some("skchr_whitw2_2") { todo!("whitw2 skill {:?}", sid); }
+    if sid.as_deref() != Some("skchr_whitw2_1") && sid.as_deref() != Some("skchr_whitw2_2") && sid.as_deref() != Some("skchr_whitw2_3") { todo!("whitw2 skill {:?}", sid); }
     let spread_time = crate::jsmath::max(0.0, num(bb.get("attack@times"), 1.3));
     let radius = num(bb.get("attack@range_radius"), 0.9);
     let dmg_scale = num(bb.get("attack@magic_atk_scale"), 1.0);
@@ -185,6 +185,18 @@ pub fn whitw2(b: &mut Battle, u: UId) -> Kit {
         on_end: Some(Rc::new(move |_bt: &mut Battle, _c: &mut SkillCtx| { *dr3.borrow_mut() = None; g3.set(g3.get() + 1); })),
         ..Default::default()
     };
+    // ---- S1 慵怠者悲鸣: passive 浮游单元+1 (trait hits); toggled on: ATK +atk and lock a random non-moving enemy anywhere.
+    // The lock is kept until it moves, falls or becomes unselectable; with none, her own initial range and priority apply.
+    let s1 = SkillSpec {
+        kind: Some("toggle".into()),
+        ally_targets: Some(false),
+        mods: Some(vec![("atkPct".into(), num(bb.get("atk"), 0.0))]),
+        targeting: Some(Targeting { range_grid: Some(super::chess3::whole_field()), show_own_range: true, ..Default::default() }),
+        on_start: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+            bt.units[c.unit].mem.insert("lazyLock".into(), Value::Null);
+        })),
+        ..Default::default()
+    };
     // ---- S2 逐猎狂飙: 浮游单元+attack@cnt, skill range, ATK +atk: every drone locks a random enemy of the range until it
     // falls (install); each drone hit ramps on its own target (trait init → max) and fears it attack@fear s with attack@prob
     // unit.mem.hunt: { locks, ramp: target id → ramp } while the skill runs
@@ -221,10 +233,37 @@ pub fn whitw2(b: &mut Battle, u: UId) -> Kit {
         on_end: Some(Rc::new(move |_bt: &mut Battle, _c: &mut SkillCtx| { *h3.borrow_mut() = None; })),
         ..Default::default()
     };
-    let skill = super::select_spec(b, u, Some(skill), vec![("skchr_whitw2_2", s2)]);
+    // skchr_whitw2_3 uses the data-driven default spec above.
+    let skill = super::select_spec(b, u, Some(skill), vec![("skchr_whitw2_1", s1), ("skchr_whitw2_2", s2)]);
     // S2's install: while the skill runs her attack goes to the locks — the skill range plus the enemies she blocks
     // (Battle.blockedTargets), 1 + attack@cnt (+1 at 头狼 stage 3) of them, kept until they fall or leave, refilled at random
-    let install: Option<crate::sim::content::InstallFn> = if sid.as_deref() == Some("skchr_whitw2_2") {
+    let install: Option<crate::sim::content::InstallFn> = if sid.as_deref() == Some("skchr_whitw2_1") {
+        Some(Rc::new(move |b: &mut Battle, unit: UId| {
+            b.on("beforeAttack", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+                if c.attacker != Some(unit) || !bt.units[unit].skill.as_ref().map(|s| s.active).unwrap_or(false) { return; }
+                let prof = crate::sim::ai::effective_profile(bt, unit);
+                let rule = prof.rule();
+                let still = |bt: &mut Battle, e: UId| {
+                    let x = &mut bt.units[e];
+                    x.blocked_by.is_some() || !x.moving || !(x.s().move_speed > 0.0) || { let f = x.s().flags; f.has("stun") || f.has("freeze") || f.has("bind") || f.has("sleep") || f.has("noMove") }
+                };
+                let mut lock = bt.units[unit].mem.get("lazyLock").and_then(|x| x.as_u64()).map(|x| x as UId);
+                let valid = match lock { Some(e) => ok(bt, unit, Some(e)) && still(bt, e), None => false };
+                if !valid {
+                    let enemies = bt.enemies.clone();
+                    let cands: Vec<UId> = enemies.into_iter().filter(|&e| ok(bt, unit, Some(e)) && still(bt, e)).collect();
+                    lock = if cands.is_empty() { None } else { let i = bt.rng.pick_idx(cands.len()).unwrap(); Some(cands[i]) };
+                    bt.units[unit].mem.insert("lazyLock".into(), lock.map(|x| json!(x as u64)).unwrap_or(Value::Null));
+                }
+                if let Some(e) = lock { c.targets = vec![e]; return; }
+                let keys = bt.units[unit].base_range_keys.clone().unwrap_or_default();
+                let mut own = bt.enemies_in_keys(&keys, Some(unit), Some(rule));
+                bt.sort_enemy_targets(unit, &mut own, prof.priority.as_deref());
+                own.truncate(1);
+                c.targets = own;
+            }), 0.0, Owner::Unit(unit), false);
+        }))
+    } else if sid.as_deref() == Some("skchr_whitw2_2") {
         let (h4, st6) = (hunt.clone(), stage.clone());
         Some(Rc::new(move |b: &mut Battle, unit: UId| {
             let (h5, st7) = (h4.clone(), st6.clone());
@@ -320,5 +359,6 @@ pub fn whitw2(b: &mut Battle, u: UId) -> Kit {
             bt.add_buff(x, bs);
         }), 0.0, Owner::None, false);
     });
-    Kit { skill, talents: vec![alpha, honor], install, ..Default::default() }
+    let trait_ = if sid.as_deref() == Some("skchr_whitw2_1") { Some(ProfileOv { hits: Some(2.0), ..Default::default() }) } else { None };
+    Kit { skill, talents: vec![alpha, honor], install, trait_, ..Default::default() }
 }

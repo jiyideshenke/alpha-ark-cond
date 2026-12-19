@@ -70,6 +70,10 @@ def load_rust_net(m, spec, sd, path):
     the columns it never read stay unread, as in sh_env's CPU forward (attn.rs reads the same table)"""
     m.load_state_dict(pad_emb(dict(sd), m))
     off = torch.tensor(spec['off'], dtype=m.off.dtype)
+    # Older exports predate condition-token columns; missing columns are unread (-1).
+    if off.ndim == 2 and off.shape[1] < m.off.shape[1]:
+        pad = off.new_full((off.shape[0], m.off.shape[1] - off.shape[1]), -1)
+        off = torch.cat([off, pad], dim=1)
     assert off.shape == m.off.shape, f'{path}: section table {tuple(off.shape)}, model.py {tuple(m.off.shape)}'
     mine = m.off.cpu()
     assert bool(((off == mine) | (off < 0)).all()), f'{path}: section offsets differ from model.py'

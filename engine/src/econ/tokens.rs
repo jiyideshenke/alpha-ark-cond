@@ -34,10 +34,10 @@
 use super::cands::{lg, Act, Cand, Ctx, BONDS};
 use super::encode::St;
 use super::tabs::Tabs;
-use crate::data::CId;
+use crate::data::{CId, Data};
 use crate::game::*;
 
-pub const TI: usize = 12;
+pub const TI: usize = 17;
 pub const TF: usize = 32;
 pub const TY_GLOBAL: i16 = 0;
 pub const TY_UNIT: i16 = 1;
@@ -75,6 +75,44 @@ pub fn on() -> bool { static M: std::sync::OnceLock<bool> = std::sync::OnceLock:
 /// SH_MAP_FEAT == "1" (2026-12-15): the stage and the field's special-tile counts (global int columns 6–11) and the special tile
 /// under each board unit (unit float columns 23–31); unset, the tokens are byte-identical to before
 pub fn map_feat() -> bool { static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *M.get_or_init(|| std::env::var("SH_MAP_FEAT").ok().as_deref() == Some("1")) }
+
+fn fnv1a(bytes: &[u8]) -> u64 { let mut h: u64 = 14695981039346656037; for b in bytes { h ^= *b as u64; h = h.wrapping_mul(1099511628211); } h }
+
+pub fn loadout_id() -> i16 {
+    static V: std::sync::OnceLock<i16> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var("SH_LOADOUT_ID").ok().and_then(|s| s.parse::<i16>().ok()).unwrap_or(0).clamp(0, 1023))
+}
+
+pub fn loadout_signature() -> (i16, i16) {
+    static V: std::sync::OnceLock<(i16, i16)> = std::sync::OnceLock::new();
+    *V.get_or_init(|| {
+        let path = match std::env::var("SH_LOADOUT") { Ok(p) if !p.is_empty() => p, _ => return (0, 0) };
+        let bytes = match std::fs::read(path) { Ok(b) => b, Err(_) => return (0, 0) };
+        let h = fnv1a(&bytes);
+        (((h & 1023) + 1) as i16, (((h >> 10) & 1023) + 1) as i16)
+    })
+}
+
+pub fn module_code(module: Option<&str>) -> i16 {
+    match module { Some(s) if !s.is_empty() => ((fnv1a(s.as_bytes()) & 1023) + 1) as i16, _ => 0 }
+}
+
+pub fn strategy_code(d: &Data, band: Option<&str>) -> i16 {
+    let Some(band) = band else { return 0; };
+    let Some(bands) = d.file("bands").and_then(|x| x.as_object()) else { return 0; };
+    let mut ids: Vec<&String> = bands.keys().collect(); ids.sort();
+    ids.iter().position(|x| x.as_str() == band).map(|i| (i + 1) as i16).unwrap_or(0)
+}
+
+pub fn core_mask(g: &Game) -> i16 {
+    const CORE: [&str; 10] = ["yanShip", "sargonShip", "victoriaShip", "kjeragShip", "egirShip", "siracusaShip", "kazimierzShip", "ursusShip", "iberiaShip", "lethaniaShip"];
+    let Some((groups, Some(pick))) = &g.bond_choice else { return 0; };
+    let mut mask = 0i16;
+    for b in &groups[*pick] {
+        if let Some(i) = CORE.iter().position(|x| g.d.bond(*b).id == *x) { mask |= 1 << i; }
+    }
+    mask
+}
 
 /// the stage column's value: STAGES index + 1, 0 for none / another stage (an unlisted act3autochess_m* stage is reported once)
 pub fn stage_code(stage: Option<&str>) -> i16 {
@@ -239,6 +277,10 @@ impl<'d> Game<'d> {
                 tk.i[oi + 6] = stage_code(self.stage_id.as_deref());
                 if let Some(s) = self.stage_id.as_deref() { for (j, v) in tile_counts(&map_tiles(d, s), self.deploy_field_of()).iter().enumerate() { tk.i[oi + 7 + j] = *v; } }
             }
+            tk.i[oi + 12] = strategy_code(d, self.band_id.as_deref());
+            tk.i[oi + 13] = core_mask(self);
+            tk.i[oi + 14] = loadout_id();
+            let sig = loadout_signature(); tk.i[oi + 15] = sig.0; tk.i[oi + 16] = sig.1;
             let up = crate::jsmath::max(0.0, self.shop.upgrade_price);
             let (t, dm, sv, pn) = score.unwrap_or((0.0, 0.0, 0.0, 0.0));
             let mut items_on = 0usize; for (_, p) in &self.board.v { if p.kind == Kind::Chess { items_on += p.items.len(); } }
@@ -287,6 +329,10 @@ impl<'d> Game<'d> {
             let bl = self.piece_bonds_c(id, &items, None);
             for (j, bd) in bl.iter().take(4).enumerate() { tk.i[oi + 7 + j] = bond_code(&d.bond(*bd).id); }
             tk.i[oi + 11] = *wh;
+            if let Some((skill, module)) = tabs.loadout.get(&(d.base_chess(id) as CId)) {
+                tk.i[oi + 12] = (*skill + 1).clamp(0, 3) as i16;
+                tk.i[oi + 13] = module_code(module.as_deref());
+            }
             let sp = self.sell_price_of(p);
             let mc = d.merge_count(b as CId).max(1) as f64;
             let free = d.equip_slots(id) as f64 - items.len() as f64;
@@ -318,6 +364,10 @@ impl<'d> Game<'d> {
             if s.kind == Kind::Chess {
                 let b = d.base_chess(s.id) as usize; let rec = d.ch(s.id);
                 tk.i[oi + 1] = tabs.vocab.chess_idx[s.id as usize] as i16;
+                if let Some((skill, module)) = tabs.loadout.get(&(d.base_chess(s.id) as CId)) {
+                    tk.i[oi + 12] = (*skill + 1).clamp(0, 3) as i16;
+                    tk.i[oi + 13] = module_code(module.as_deref());
+                }
                 for (j, bd) in rec.bonds.iter().take(4).enumerate() { tk.i[oi + 7 + j] = bond_code(&d.bond(*bd).id); }
                 let t = d.chess_tier(s.id) as f64;
                 fv[0] = 1.0; fv[6] = t / 6.0; fv[7] = normal[b] as f64 / 2.0; fv[8] = if elite[b] { 1.0 } else { 0.0 };
@@ -381,6 +431,8 @@ impl<'d> Game<'d> {
                 Act::Field(u) | Act::Bench(u) => [ut(u), -1],
                 Act::Link(s, t) => [ut(s), ut(t)],
                 Act::Equip(i, t) => [ut(t), it(i)],
+                Act::Command(crate::band::CommandTarget::Chess(u)) => [ut(u), -1],
+                Act::Command(crate::band::CommandTarget::Shop(i)) => [shop_tok.get(i).copied().unwrap_or(-1), -1],
                 _ => [-1, -1],
             });
         }

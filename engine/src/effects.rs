@@ -635,6 +635,15 @@ impl<'d> Game<'d> {
     }
     /// 复奏 (band_bonus) command passive: promote_char_extra_award on onMerge; the item onPrice discount (none queued)
     fn band_handler(&mut self, hook: Hook, ev: &mut Ev) {
+        let _ = crate::band_c4::passive_hook(self, hook, ev);
+        if crate::band_c1::passive_hook(self, hook, ev) { return; }
+        if crate::band_c3::passive_hook(self, hook.name()) { return; }
+        if let Some(skill) = self.command_skill_row() {
+            for b in skill.get("buffs").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]) {
+                let key = b.get("key").and_then(|x| x.as_str()).unwrap_or("");
+                if crate::band_c2::passive_hook(self, key, b, hook, ev) { return; }
+            }
+        }
         match hook {
             Hook::Merge => {
                 if ev.kind == Some("chess") {
@@ -1353,7 +1362,7 @@ impl<'d> Game<'d> {
         for b in self.meta_bonds_uid(holder, None) { self.add_layers(b, n, true, "item"); }
     }
     /// bandCommands.js isUnlocked(ps, s): the row's unlock condition (round / shop level / gold spent / bond count)
-    fn command_unlocked(&self, s: &Value) -> bool {
+    pub(crate) fn command_unlocked(&self, s: &Value) -> bool {
         let p = s.get("unlockParam").and_then(|x| x.as_array());
         let (a, b) = (p.and_then(|v| v.first()), p.and_then(|v| v.get(1)));
         let n = |x: Option<&Value>| crate::jsv::to_number(x);
