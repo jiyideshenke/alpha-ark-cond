@@ -35,6 +35,39 @@ MAP = {(0, 1): 'boss', (0, 2): 'pair', (0, 3): 'round', (0, 4): 'phase',
        (1, 12): 'skill', (1, 13): 'module', (2, 12): 'skill', (2, 13): 'module'}
 
 
+# 联合模拟 (2026-12-16, stronghold-rs src/econ/team.rs): the acting seat's three teammates as of the last snapshot (round start /
+# end), per step: units TM_N × TM_UNITS × TM_UI ints [chess vocab id, item 1, item 2, item 3, on board] and TM_N × TM_F floats
+# (bond layers / active × 26, LP, alive, shop level, deploy count, band one-hot × 8). team=True adds the pathway: per teammate
+# u = mean over its units of (E[chess] + Σ E[items] + onboard · tm_board) (the emb rows the candidate pointers use), s = tm_lin(f);
+# the global token gets tm_proj(Σ (u + s)) before the encoder. tm_proj (weight and bias) and tm_board start at zero, so a net
+# loaded from one without the pathway (pad_team) gives the same outputs until training moves them.
+TM_N, TM_UNITS, TM_UI, TM_F = 3, 24, 5, 64
+
+
+def pad_team(sd, m):
+    """a state dict without the teammate tensors, for a team=True model m: m's own initial values added (tm_proj and tm_board
+    zero, tm_lin its init; in place; returns sd)"""
+    if getattr(m, 'team', False):
+        for k, v in m.state_dict().items():
+            if k.startswith('tm_') and k not in sd: sd[k] = v.detach().clone()
+    if getattr(m, 'pool', False) and 'pool_emb.weight' not in sd: sd['pool_emb.weight'] = m.pool_emb.weight.detach().clone()   # SH_POOL_FEAT's tensor, zero
+    return sd
+
+
+# SH_POOL_FEAT (2026-12-16, stronghold-rs tokens.rs pool_feat): per token one more float, tp — for a unit token or a shop slot holding
+# an operator, the copies of its base chess still in the shared pool as the seat can infer them (cap − teammates' copies at the last
+# snapshot − its own copies) ÷ cap; 0 elsewhere. Every unit float column is taken, so it is not a TF column: pool=True adds the
+# tensor pool_emb.weight (NTYPE × d, zero at init) and token t gets tp_t · pool_emb[type] after fproj (no symlog: tp ∈ [0, 1]). A net without
+# pool_emb (pad_team adds it at zero) plays exactly as before; sh_env writes tp.f16 (tok.json "pool": 1).
+def pad_opt_new(osd, m):
+    """an Adam state dict saved before pool_emb existed, for model m that has it as its last parameter: m's extra parameter indices
+    appended to the param group (their moments start empty, as a fresh parameter's; in place; returns osd)"""
+    n = len(list(m.parameters()))
+    g = osd['param_groups'][-1]; have = sum(len(x['params']) for x in osd['param_groups'])
+    if have < n: g['params'] = list(g['params']) + list(range(have, n))
+    return osd
+
+
 def pad_emb(sd, m):
     """a state dict whose emb table predates the last sections: zero rows appended to m's size (in place; returns sd)"""
     w = sd.get('emb.weight')
@@ -59,9 +92,9 @@ def symlog(x):
 
 
 class AttnNet(nn.Module):
-    def __init__(self, d=128, layers=3, heads=4, ffn=512, dyn=92):
+    def __init__(self, d=128, layers=3, heads=4, ffn=512, dyn=92, team=False, pool=False):
         super().__init__()
-        self.d, self.dyn = d, dyn
+        self.d, self.dyn, self.team, self.pool = d, dyn, team, pool
         off, o = {}, 1
         for name, n in SECS: off[name] = o - 1; o += n - 1  # value v ≥ 1 of section s → row off[s] + v
         self.sec_off = off
@@ -84,6 +117,13 @@ class AttnNet(nn.Module):
         self.qln = nn.LayerNorm(d)
         self.xattn = nn.MultiheadAttention(d, heads, batch_first=True)
         self.out = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1))
+        if team:   # 联合模拟's teammate input (TM_*); exactly neutral at init
+            self.tm_board = nn.Parameter(torch.zeros(d))
+            self.tm_lin = nn.Linear(TM_F, d)
+            self.tm_proj = nn.Linear(d, d)
+            nn.init.zeros_(self.tm_proj.weight); nn.init.zeros_(self.tm_proj.bias)
+        if pool:   # SH_POOL_FEAT's input (below); the last parameter (pad_opt_new), exactly neutral at init
+            self.pool_emb = nn.Embedding(NTYPE, d); nn.init.zeros_(self.pool_emb.weight)   # a module of its own, registered last: its weight is the last parameter
 
     def tok_ids(self, ti):
         ty = ti[..., 0].long().clamp(0, NTYPE - 1)
@@ -91,12 +131,27 @@ class AttnNet(nn.Module):
         v = ti.long()
         return torch.where((off >= 0) & (v > 0), off + v, torch.zeros_like(v)), ty
 
-    def encode(self, ti, tf, tmask):
-        """ti B×T×TI (int), tf B×T×TF, tmask B×T (True = a token) → token outputs B×T×d"""
+    def team_vec(self, tmu, tmf):
+        """tmu B×TM_N×TM_UNITS×TM_UI (int), tmf B×TM_N×TM_F → the global token's addition B×d"""
+        E = self.emb.weight
+        c = tmu[..., 0].long(); um = (c > 0).to(E.dtype)
+        row = lambda v, sec: F.embedding(torch.where(v > 0, v + self.sec_off[sec], torch.zeros_like(v)), E, padding_idx=0)
+        v = row(c, 'chess') + sum(row(tmu[..., k].long(), 'item') for k in (1, 2, 3)) + tmu[..., 4].to(E.dtype)[..., None] * self.tm_board
+        u = (v * um[..., None]).sum(2) / um.sum(2, keepdim=True).clamp(min=1)
+        s = self.tm_lin(tmf.to(E.dtype))
+        return self.tm_proj((u + s).sum(1))
+
+    def encode(self, ti, tf, tmask, tmu=None, tmf=None, tp=None):
+        """ti B×T×TI (int), tf B×T×TF, tmask B×T (True = a token), optionally the team input tmu / tmf (team=True) → token outputs
+        B×T×d"""
         ids, ty = self.tok_ids(ti)
         x = self.emb(ids).sum(2) + self.temb(ty)
         oh = F.one_hot(ty, NTYPE).to(tf.dtype)
         x = x + self.fproj((oh[..., :, None] * symlog(tf)[..., None, :]).flatten(2))
+        if self.pool and tp is not None:   # SH_POOL_FEAT: token t += p_t · pool_emb[type]
+            x = x + tp.to(x.dtype)[..., None] * self.pool_emb(ty)
+        if self.team and tmu is not None:
+            x = torch.cat([x[:, :1] + self.team_vec(tmu, tmf)[:, None].to(x.dtype), x[:, 1:]], 1)
         h = self.enc(x, src_key_padding_mask=~tmask)
         return self.ln(h), ty
 
@@ -124,7 +179,7 @@ class AttnNet(nn.Module):
         return lg.masked_fill(~cmask, -1e9)
 
     def forward(self, b):
-        h, ty = self.encode(b['ti'], b['tf'], b['tmask'])
+        h, ty = self.encode(b['ti'], b['tf'], b['tmask'], b.get('tmu'), b.get('tmf'), b.get('tp'))
         v = self.value(h, ty, b['tmask'])
         lg = self.logits(h, b['tmask'], b['ct'], b['cA'], b['cB'], b['cI'], b['cY'], b['cd'], b['cp'], b['cmask'])
         return lg, v
