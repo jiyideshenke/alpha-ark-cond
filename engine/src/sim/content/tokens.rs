@@ -430,8 +430,308 @@ pub fn token_kit(b: &mut Battle, u: UId) -> crate::sim::content::Kit {
                 ..Default::default()
             }
         }
+        // yanyou (炎佑, enemy_9012_acloon as an ally): tracks the highest-aggro targetable enemy (or its 祛恶之焰 locked
+        // target), adds burn on every non-element hit it deals, 元素脆弱 aura and immunity to element damage
+        "yanyou" => {
+            const YANYOU_STOP: f64 = 0.25;
+            const YANYOU_FRAGILE_RADIUS: f64 = 1.5;
+            const YANYOU_AURA_EVERY: f64 = 0.2;
+            let d = b.units[u].def.op_rc();
+            let raw = &d.raw;
+            let tal = d.talents.first().map(|t| t.bb.clone()).unwrap_or_default();
+            let max_targets = crate::jsmath::max(1.0, num(tal.get("1.attack@max_target"), 1.0).floor());
+            let ep_ratio = num(tal.get("2.ep_damage_ratio"), 0.0);
+            let frag_mul = num(tal.get("2.damage_scale").filter(|x| !x.is_null()).or_else(|| tal.get("2.ep_damage_scale")), 1.0);
+            let stats = raw.get("stats");
+            let move_speed = num(stats.and_then(|s| s.get("moveSpeed")), 1.0);
+            let radius = { let r = num(stats.and_then(|s| s.get("rangeRadius")), 0.0); if r > 0.0 { r } else { 2.0 } };
+            let no_skills: Vec<serde_json::Value> = vec![];
+            let skills = raw.get("skills").and_then(|x| x.as_array()).unwrap_or(&no_skills);
+            let sk = skills.iter().find(|s| s.get("prefabKey").and_then(|x| x.as_str()) == Some("Skill_2"))
+                .or_else(|| skills.iter().find(|s| s.get("prefabKey").and_then(|x| x.as_str()) == Some("Skill")))
+                .or_else(|| skills.first()).cloned().unwrap_or(serde_json::Value::Null);
+            let sk_bb = sk.get("bb");
+            let cd = num(sk.get("cooldown"), 0.0);
+            let init_cd = num(sk.get("initCooldown"), cd);
+            let flame_scale = num(sk_bb.and_then(|x| x.get("atk_scale")), 0.0);
+            let flame_dur = num(sk_bb.and_then(|x| x.get("hit_duration")), 0.0);
+            let flame_r = num(sk_bb.and_then(|x| x.get("range_radius")), 0.0);
+            let rule = crate::sim::queries::TargetRule { can_hit_fly: true, ..Default::default() };
+            let lock_of = Rc::new(move |bt: &mut Battle, unit: UId| -> Option<UId> {
+                let tg = bt.units[unit].mem.get("flameTarget").and_then(|x| x.as_u64()).map(|x| x as UId)?;
+                if tg >= bt.units.len() || !bt.units[tg].alive || !bt.can_target_enemy(Some(unit), tg, Some(rule)) { return None; }
+                Some(tg)
+            });
+            let skill = if cd > 0.0 && flame_dur > 0.0 {
+                let lock = lock_of.clone();
+                let spec = crate::sim::skills::SkillSpec {
+                    kind: Some("duration".into()), duration: Some(flame_dur), sp_type: Some("time".into()),
+                    sp_cost: Some(cd), init_sp: Some(crate::jsmath::max(0.0, cd - init_cd)),
+                    trigger_rule: Some("DEFAULT".into()),
+                    attack: Some(crate::sim::content::ProfileOv { no_attack: Some(true), ..Default::default() }),
+                    on_start: Some(Rc::new(move |bt: &mut Battle, c: &mut crate::sim::skills::SkillCtx| {
+                        let unit = c.unit;
+                        // recompute the circle range from the current position (the engine's dummy rangeGrid may have
+                        // replaced unit.range_keys on a refresh)
+                        let (ux, uy) = (bt.units[unit].x, bt.units[unit].y);
+                        let mut keys = vec![];
+                        let (r0, r1) = (((uy - radius).floor() as i32).max(0), ((uy + radius).ceil() as i32).min(crate::sim::ROWS - 1));
+                        let (c0, c1) = (((ux - radius).floor() as i32).max(0), ((ux + radius).ceil() as i32).min(crate::sim::COLS - 1));
+                        for r in r0..=r1 {
+                            for col in c0..=c1 {
+                                if crate::detmath::hypot(col as f64 - ux, r as f64 - uy) <= radius + 1e-9 { keys.push(r * crate::sim::COLS + col); }
+                            }
+                        }
+                        bt.units[unit].range_keys = keys.clone();
+                        bt.units[unit].base_range_keys = Some(keys.clone());
+                        bt.units[unit].mem.insert("keysAt".into(), serde_json::json!({ "x": ux, "y": uy }));
+                        let mut list = bt.enemies_in_keys(&keys, Some(unit), Some(rule));
+                        bt.sort_enemy_targets(unit, &mut list, None);
+                        let target = list.first().copied();
+                        bt.units[unit].mem.insert("flameTarget".into(), match target { Some(t) => serde_json::json!(t), None => serde_json::Value::Null });
+                        bt.units[unit].mem.insert("flameAcc".into(), serde_json::json!(1.0));
+                        if target.is_none() { bt.skill_end(unit, "noTarget"); }
+                    })),
+                    on_tick: Some(Rc::new(move |bt: &mut Battle, c: &mut crate::sim::skills::SkillCtx| {
+                        let unit = c.unit;
+                        if !bt.units[unit].mem.contains_key("flameAcc") { return; }
+                        if bt.units[unit].s().flags.has("silence") { bt.skill_end(unit, "silence"); return; }
+                        let tg = match lock(bt, unit) { Some(t) => t, None => { bt.skill_end(unit, "targetLost"); return; } };
+                        if !bt.units[unit].can_act() { return; }
+                        let acc = bt.units[unit].mem.get("flameAcc").and_then(|x| x.as_f64()).unwrap_or(0.0) + c.dt;
+                        if acc < 1.0 - 1e-9 {
+                            bt.units[unit].mem.insert("flameAcc".into(), serde_json::json!(acc));
+                            return;
+                        }
+                        bt.units[unit].mem.insert("flameAcc".into(), serde_json::json!(acc - 1.0));
+                        let (tx, ty) = (bt.units[tg].x, bt.units[tg].y);
+                        let mut hit = if flame_r > 0.0 { bt.foes_in_radius(tx, ty, flame_r, false) } else { vec![] };
+                        if !hit.contains(&tg) { hit.insert(0, tg); }
+                        let atk = bt.units[unit].s().atk;
+                        for e in hit {
+                            bt.deal_damage(Some(unit), e, crate::sim::attack::DmgOpts {
+                                amount: atk * flame_scale, typ: "arts".into(), is_skill: true, tags: vec!["flame".into()], ..Default::default()
+                            });
+                        }
+                    })),
+                    on_end: Some(Rc::new(move |bt: &mut Battle, c: &mut crate::sim::skills::SkillCtx| {
+                        let unit = c.unit;
+                        bt.units[unit].mem.remove("flameTarget");
+                        bt.units[unit].mem.remove("flameAcc");
+                    })),
+                    ..Default::default()
+                };
+                Some(Rc::new(spec))
+            } else { None };
+            crate::sim::content::Kit {
+                skill,
+                trait_: Some(crate::sim::content::ProfileOv {
+                    attack: Some("ranged".into()), dmg_type: Some("arts".into()), projectile: Some("bolt".into()),
+                    can_hit_fly: Some(true), max_targets: Some(max_targets), heal: Some(None), no_attack: Some(false),
+                    ..Default::default()
+                }),
+                install: Some(Rc::new(move |bt: &mut Battle, t: UId| {
+                    bt.units[t].motion = "FLY".into();
+                    if !(bt.units[t].base.sp_recovery > 0.0) { bt.units[t].base.sp_recovery = 1.0; }
+                    bt.units[t].base.block_cnt = 0.0;
+                    bt.units[t].mark_dirty();
+                    let speed = move_speed * crate::sim::MOVE_SCALE;
+                    let refresh_keys = Rc::new(move |bt: &mut Battle, t: UId| {
+                        // always rebuild the circle range (cheap): the engine may have rebuilt range_keys from the dummy
+                        // rangeGrid (skill mods / buffs), and the cached-position shortcut could keep that stale grid
+                        let (x, y) = (bt.units[t].x, bt.units[t].y);
+                        let mut keys = vec![];
+                        let (r0, r1) = (((y - radius).floor() as i32).max(0), ((y + radius).ceil() as i32).min(crate::sim::ROWS - 1));
+                        let (c0, c1) = (((x - radius).floor() as i32).max(0), ((x + radius).ceil() as i32).min(crate::sim::COLS - 1));
+                        for r in r0..=r1 {
+                            for c in c0..=c1 {
+                                if crate::detmath::hypot(c as f64 - x, r as f64 - y) <= radius + 1e-9 { keys.push(r * crate::sim::COLS + c); }
+                            }
+                        }
+                        bt.units[t].range_keys = keys.clone();
+                        bt.units[t].base_range_keys = Some(keys);
+                        bt.units[t].mem.insert("keysAt".into(), serde_json::json!({ "x": x, "y": y }));
+                    });
+                    {
+                        let refresh_keys = refresh_keys.clone();
+                        bt.on("deploy", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+                            if c.unit != Some(t) { return; }
+                            bt.units[t].mem.insert("keysAt".into(), serde_json::Value::Null);
+                            refresh_keys(bt, t);
+                        }), 0.0, Owner::Unit(t), false);
+                    }
+                    if ep_ratio > 0.0 {
+                        bt.on("damaged", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+                            if c.source != Some(t) { return; }
+                            let e = match c.target { Some(e) => e, None => return };
+                            if bt.units[e].side != Side::Enemy || !bt.has_hp(e) || !(c.amount > 0.0) { return; }
+                            let ty = c.extra.get("type").and_then(|x| x.as_str());
+                            if ty == Some("element") || ty == Some("elemental") { return; }
+                            { let d = match &c.info { Some(d) => d.borrow(), None => return };
+                              if d.typ == "element" || d.typ == "elemental" { return; } }
+                            let atk = bt.units[t].s().atk;
+                            bt.deal_damage(Some(t), e, crate::sim::attack::DmgOpts {
+                                amount: atk * ep_ratio, typ: "element".into(), element: Some("burn".into()),
+                                tags: vec!["yanyou".into()], ..Default::default()
+                            });
+                        }), 0.0, Owner::Unit(t), false);
+                    }
+                    bt.on("elementHit", Rc::new(move |_bt: &mut Battle, c: &mut Ctx| {
+                        if c.target == Some(t) { if let Some(d) = &c.info { d.borrow_mut().cancel = true; } }
+                    }), 0.0, Owner::Unit(t), false);
+                    let lock = lock_of.clone();
+                    let aura_acc = Rc::new(std::cell::Cell::new(YANYOU_AURA_EVERY));
+                    bt.on("tick", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+                        if !bt.units[t].alive || !bt.units[t].deployed { return; }
+                        if bt.units[t].can_act() && !bt.units[t].s().flags.has("noMove") && speed > 0.0 {
+                            let tg = match lock(bt, t) { Some(x) => Some(x), None => {
+                                let mut best: Option<(UId, f64, f64, u64)> = None;
+                                for e in bt.enemies.clone() {
+                                    if !bt.can_target_enemy(Some(t), e, Some(rule)) { continue; }
+                                    let k0 = -bt.units[e].s().taunt;
+                                    let d = bt.remaining_distance(e);
+                                    let seq = bt.units[e].spawn_seq;
+                                    let less = match &best {
+                                        None => true,
+                                        Some((_, bk0, bd, bs)) => {
+                                            if k0 < *bk0 { true }
+                                            else if k0 > *bk0 { false }
+                                            else if d < *bd - 1e-9 { true }
+                                            else { (d - *bd).abs() <= 1e-9 && seq < *bs }
+                                        }
+                                    };
+                                    if less { best = Some((e, k0, d, seq)); }
+                                }
+                                best.map(|x| x.0)
+                            } };
+                            if let Some(tg) = tg {
+                                let hover = bt.units[t].mem.get("hoverDy").and_then(|x| x.as_f64()).unwrap_or(0.0);
+                                let (ux, uy) = (bt.units[t].x, bt.units[t].y);
+                                let (dx, dy) = (bt.units[tg].x - ux, bt.units[tg].y + hover - uy);
+                                let d = crate::detmath::hypot(dx, dy);
+                                if d > YANYOU_STOP + 1e-6 {
+                                    let step = crate::jsmath::min(d - YANYOU_STOP, speed * c.dt);
+                                    let r = bt.rect;
+                                    bt.units[t].x = crate::jsmath::max(r.c0 as f64, crate::jsmath::min(r.c1 as f64, ux + (dx / d) * step));
+                                    bt.units[t].y = crate::jsmath::max(r.r0 as f64, crate::jsmath::min(r.r1 as f64, uy + (dy / d) * step));
+                                }
+                            }
+                        }
+                        refresh_keys(bt, t);
+                        let acc = aura_acc.get() + c.dt;
+                        aura_acc.set(acc);
+                        if frag_mul > 1.0 && acc >= YANYOU_AURA_EVERY - 1e-9 {
+                            aura_acc.set(0.0);
+                            let (ux, uy) = (bt.units[t].x, bt.units[t].y);
+                            for e in bt.foes_in_radius(ux, uy, YANYOU_FRAGILE_RADIUS, false) {
+                                bt.apply_status(e, "elemFragile", crate::sim::status::StatusOpts {
+                                    duration: Some(2.0 * YANYOU_AURA_EVERY), value: Some(frag_mul - 1.0), source: Some(t), ..Default::default()
+                                });
+                            }
+                        }
+                    }), 0.0, Owner::Unit(t), false);
+                })),
+                ..Default::default()
+            }
+        }
         o => todo!("token kit {} ({}) (content/tokens.js)", id, o),
     }
+}
+
+/// tokens.js mapCharKeys(battle): stage positions held for the band map characters
+fn yanyou_map_char_keys(b: &Battle) -> std::collections::HashSet<i32> {
+    let list: Vec<serde_json::Value> = b.stage.raw.get("mapChars").or_else(|| b.stage.raw.get("raw").and_then(|r| r.get("mapChars")))
+        .and_then(|x| x.as_array()).cloned().unwrap_or_default();
+    let mut out = std::collections::HashSet::new();
+    for m in &list {
+        if let Some(pos) = m.get("pos").and_then(|x| x.as_array()) {
+            if let (Some(r), Some(c)) = (pos.first().and_then(|x| x.as_f64()), pos.get(1).and_then(|x| x.as_f64())) {
+                out.insert(r as i32 * crate::sim::COLS + c as i32);
+            }
+        }
+    }
+    out
+}
+/// tokens.js airTile(battle, playerId, taken): the player's half, void/non-deployable tiles first, nearest its centre
+fn yanyou_air_tile(b: &Battle, pi: Option<usize>, taken: &std::collections::HashSet<i32>) -> Option<(i32, i32)> {
+    let rect = b.rect;
+    let (mut c0, mut c1) = (rect.c0, rect.c1);
+    if b.players.len() > 1 {
+        if let Some(ps) = pi.and_then(|i| b.players.get(i)) {
+            if ps.half == 'R' { c0 = c0.max(11); } else { c1 = c1.min(10); }
+        }
+    }
+    let cr = (rect.r0 as f64 + rect.r1 as f64) / 2.0;
+    let cc = (c0 as f64 + c1 as f64) / 2.0;
+    let held = yanyou_map_char_keys(b);
+    let mut best: Option<(i32, i32)> = None;
+    let mut bs: Option<[f64; 3]> = None;
+    for r in rect.r0..=rect.r1 {
+        for c in c0..=c1 {
+            let key = r * crate::sim::COLS + c;
+            if taken.contains(&key) || held.contains(&key) || !b.grid.in_rect(r, c) || b.is_reserved_tile(r, c) { continue; }
+            let tile = b.grid.tile(r, c);
+            let cls = if tile.build == "NONE" && tile.pass != "ALL" { 0.0 } else if tile.build == "NONE" { 1.0 } else { 2.0 };
+            let s = [cls, crate::detmath::hypot(r as f64 - cr, c as f64 - cc), key as f64];
+            let less = match bs {
+                None => true,
+                Some(bs) => {
+                    let mut l = false;
+                    for i in 0..3 {
+                        if s[i] < bs[i] - 1e-9 { l = true; break; }
+                        if s[i] > bs[i] + 1e-9 { break; }
+                    }
+                    l
+                }
+            };
+            if less { best = Some((r, c)); bs = Some(s); }
+        }
+    }
+    best
+}
+/// tokens.js spawnYanyou(battle, playerId, { atk, hp, atkMul, dmgTakenMul, count }): spawn the 炎 bond's 炎佑 tokens as
+/// player-owned flying allies. atk / hp are added to the template stats; atkMul / dmgTakenMul are a persistent buff.
+pub fn spawn_yanyou(b: &mut Battle, pid: &str, atk: f64, hp: f64, atk_mul: f64, dmg_taken_mul: f64, count: f64) -> Vec<UId> {
+    let tid = crate::sim::content::ids::token_id(b, "yanyou");
+    let def = match b.data.get_token(&tid, None) { Some(d) => d, None => return vec![] };
+    let deploy_limit = num(def.raw.get("deployLimit").filter(|x| !x.is_null())
+        .or_else(|| def.raw.get("stats").and_then(|s| s.get("deployLimit")).filter(|x| !x.is_null())), 2.0);
+    let count = if count.is_finite() { count } else { 1.0 };
+    let n = crate::jsmath::max(0.0, crate::jsmath::min(count.floor(), crate::jsmath::max(1.0, deploy_limit.floor()))) as usize;
+    let pi = b.players.iter().position(|p| p.player_id == pid);
+    let dir = pi.and_then(|i| b.players.get(i)).map(|p| p.dir).unwrap_or(crate::game::Dir::Right);
+    let tpl = def.stats;
+    let mut out = vec![];
+    let mut taken: std::collections::HashSet<i32> = Default::default();
+    for _ in 0..n {
+        let (r, c) = match yanyou_air_tile(b, pi, &taken) { Some(t) => t, None => break };
+        taken.insert(r * crate::sim::COLS + c);
+        let u = b.make_ally(pi, def.clone(), Kind::Token, r, c, None, dir, serde_json::Value::Null);
+        if atk.is_finite() && atk >= 0.0 { b.units[u].base.atk = tpl.atk + atk; }
+        if hp.is_finite() && hp > 0.0 { b.units[u].base.max_hp = tpl.max_hp + hp; }
+        b.setup_unit(u);
+        if !b.deploy(u, crate::sim::deploy::DeployOpts { pre_battle_aggro_seq: None, ..Default::default() }) {
+            b.units[u].removed = true;
+            b.off_owner(&Owner::Unit(u));
+            continue;
+        }
+        let atk_mul = if atk_mul.is_finite() { atk_mul } else { 1.0 };
+        let dmg_taken_mul = if dmg_taken_mul.is_finite() { dmg_taken_mul } else { 1.0 };
+        let mut mods: Vec<(String, f64)> = vec![];
+        if atk_mul != 1.0 && atk_mul >= 0.0 { mods.push(("atkMul".into(), atk_mul)); }
+        if dmg_taken_mul != 1.0 && dmg_taken_mul >= 0.0 { mods.push(("dmgTakenMul".into(), dmg_taken_mul)); }
+        if !mods.is_empty() {
+            let mut bs = BuffSpec::new("bond:yanyou");
+            bs.persist = true; bs.allow_dead = true; bs.mods = Some(mods);
+            b.add_buff(u, bs);
+        }
+        let hover = if out.is_empty() { 0.0 } else if out.len() % 2 == 1 { 0.8 } else { -0.8 };
+        b.units[u].mem.insert("hoverDy".into(), serde_json::json!(hover));
+        let mh = b.units[u].s().max_hp;
+        b.units[u].hp = mh;
+        out.push(u);
+    }
+    out
 }
 
 /// tokens.js pickCopyTarget(battle, unit): the operator a 流形 copies — the nearest (Chebyshev tiles) living operator of

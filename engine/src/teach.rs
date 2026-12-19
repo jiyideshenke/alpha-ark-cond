@@ -525,14 +525,12 @@ pub fn battle_input(g: &Game, seat: &SeatTables, board: &Board, bonds: &[Option<
     let mut input = Map::new();
     input.insert("playerId".into(), json!("ai_0")); input.insert("seat".into(), json!(0)); input.insert("side".into(), json!("L")); input.insert("colOffset".into(), json!(0));
     // commandBattleInput
-    let cmd = g.command.as_ref().and_then(|c| c.current_effect_id.clone());
-    let marks: Vec<Value> = g.command_marks.iter().filter(|m| jsv::truthy(m.get("persistent")) || m.get("round").and_then(|x| x.as_i64()) == Some(g.round)).cloned().collect();
-    if !marks.is_empty() { todo!("battleInput command marks"); }
     input.insert("units".into(), Value::Array(units));
-    if let Some(e) = cmd {
-        input.insert("commandEffectId".into(), json!(e)); input.insert("commandMarks".into(), json!([])); input.insert("commandReserves".into(), json!([]));
-        input.insert("bondEffectOverrides".into(), json!({}));
+    if let Some(overrides) = crate::band_c3::battle_input_overrides(g).as_object() {
+        for (k, v) in overrides { input.insert(k.clone(), v.clone()); }
     }
+    let bond_overrides = crate::band_c4::bond_effect_overrides(g);
+    if !bond_overrides.is_empty() { input.insert("bondEffectOverrides".into(), json!(bond_overrides)); }
     let mut bm = Map::new();
     for (i, b) in bonds.iter().enumerate() { if let Some(s) = b { bm.insert(g.d.bond(i as BId).id.clone(), json!({ "count": jn(s.count), "active": s.active, "tier": s.tier, "layers": jn(s.layers) })); } }
     input.insert("bonds".into(), Value::Object(bm));
@@ -657,6 +655,7 @@ pub fn run_normal_live(g: &mut Game, sim: &SimCtx) -> Value {
     let spec = live_normal_opts(g, &sim.seat, &wave);
     let seed = spec["seed"].as_u64().unwrap() as u32;
     let mut b = crate::sim::Battle::new(sim.data.clone(), &spec, seed, "n:ai_0");
+    let _ = crate::band_c4::battle_hook(&mut b);
     // layercap's live collection (sh_env layercap): the round's own field with a log (the log moves nothing)
     let lc = crate::layercap::live_attach(&mut b);
     let cap = (3700.0 / crate::sim::TICK).ceil() as usize;
@@ -853,6 +852,7 @@ impl Teacher {
         for &s in seeds {
             let spec = normal_opts(g, &sim.seat, wave, plan, s);
             let mut b = crate::sim::Battle::new(sim.data.clone(), &spec, s, "r:ai_0");
+            let _ = crate::band_c4::battle_hook(&mut b);
             let mut t = 0;
             while t < cap && !b.finished { b.step(); t += 1; }
             if !b.finished { b.force_end("timeout"); }

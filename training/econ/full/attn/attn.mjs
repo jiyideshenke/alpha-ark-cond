@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const TI = 12, TF = 32;
+export const TI = 17, TF = 32;
 const NTYPE = 5, EPS = 1e-5;
 const TEMP_SIZE = 5;
 const FIELD_R0 = 9, FIELD_R1 = 12, FIELD_C0 = 2, FIELD_C1 = 10;
@@ -271,7 +271,7 @@ export function forward(net, ti, tf, ptr, cands) {
     const ty = Math.min(NTYPE - 1, ti[t * TI]), xo = t * d;
     for (let k = 0; k < d; k++) x[xo + k] += net.temb[ty * d + k];
     for (let c = 0; c < TI; c++) {
-      const o = net.off[ty][c], v = ti[t * TI + c];
+      const o = net.off[ty][c] ?? -1, v = ti[t * TI + c];
       if (o >= 0 && v > 0) { const eo = (o + v) * d; for (let k = 0; k < d; k++) x[xo + k] += net.emb[eo + k]; }
     }
     for (let k = 0; k < TF; k++) fin[t * NTYPE * TF + ty * TF + k] = symlog(h16(tf[t * TF + k]));
@@ -337,6 +337,12 @@ export async function makeTokenizer({ REPO, C, V: V0 = null }) {
   const { grantedBondsByMorph } = await import(pathToFileURL(`${REPO}/shared/plugins/rules.js`).href);
   const { boardOrder } = await import(pathToFileURL(`${REPO}/server/match/board.js`).href);
   const BONDS = C.BONDS, BI = new Map(BONDS.map((b, i) => [b, i]));
+  const fnv1a = (bytes) => { let h = 14695981039346656037n; for (const b of bytes) { h ^= BigInt(b); h = BigInt.asUintN(64, h * 1099511628211n); } return h; };
+  const moduleCode = (s) => s ? Number((fnv1a(new TextEncoder().encode(s)) & 1023n) + 1n) : 0;
+  const loadoutId = Math.max(0, Math.min(1023, Number(process.env.SH_LOADOUT_ID || 0) || 0));
+  let loadoutSig = [0, 0];
+  if (process.env.SH_LOADOUT) { try { const h = fnv1a(fs.readFileSync(process.env.SH_LOADOUT)); loadoutSig = [Number((h & 1023n) + 1n), Number(((h >> 10n) & 1023n) + 1n)]; } catch {} }
+  const CORE = ['yanShip','sargonShip','victoriaShip','kjeragShip','egirShip','siracusaShip','kazimierzShip','ursusShip','iberiaShip','lethaniaShip'];
   const bondCode = (b) => (BI.has(b) ? BI.get(b) + 1 : 0);
   const z = (x) => (Number.isFinite(x) ? x : 0);
   const tabKey = (ps, gd, id) => { if (!id.includes('_diy')) return id; const rec = gd.chess(id); return `diy:${rec?.tier}:${ps.diyPickOf?.(id)?.charId || rec?.charId}:${gd.isGolden(id) ? 1 : 0}`; };
@@ -389,6 +395,11 @@ export async function makeTokenizer({ REPO, C, V: V0 = null }) {
         ti[oi + 6] = stageCode(stageId);
         tileCounts(mapT, field).forEach((v, j) => { ti[oi + 7 + j] = v; });
       }
+      const bandIds = Object.keys(gd.raw?.bands || {}).sort();
+      ti[oi + 12] = ps.bandId && bandIds.includes(ps.bandId) ? bandIds.indexOf(ps.bandId) + 1 : 0;
+      let coreMask = 0;
+      if (m.bondChoice?.groups?.[m.bondChoice.picked]) for (const b of m.bondChoice.groups[m.bondChoice.picked]) { const i = CORE.indexOf(b); if (i >= 0) coreMask |= 1 << i; }
+      ti[oi + 13] = coreMask; ti[oi + 14] = loadoutId; ti[oi + 15] = loadoutSig[0]; ti[oi + 16] = loadoutSig[1];
       const up = Math.max(0, ps.shop.upgradePrice);
       const t = score?.total ?? 0, dm = score?.dmg ?? 0, sv = score?.surv ?? 0, pn = score?.pen ?? 0;
       let itemsOn = 0; for (const [, p] of ps.board.entries()) if (p && p.kind === 'chess') itemsOn += p.items?.length || 0;
@@ -430,6 +441,9 @@ export async function makeTokenizer({ REPO, C, V: V0 = null }) {
       ti[oi + 6] = wh === 1 ? (DIR[p.dir] || 0) : 0;
       pieceBonds(gd, p).slice(0, 4).forEach((bd, j) => { ti[oi + 7 + j] = bondCode(bd); });
       ti[oi + 11] = wh;
+      const lo = ps.loadoutFor?.(rec) || {};
+      ti[oi + 12] = lo.skillIndex != null ? Math.max(0, Math.min(3, lo.skillIndex + 1)) : 0;
+      ti[oi + 13] = moduleCode(lo.moduleId || null);
       const sp = ps.sellPriceOf(p);
       const mc = Math.max(1, gd.mergeCount(b));
       const slots = typeof gd.equipSlots === 'function' ? gd.equipSlots(id) : 2;
@@ -458,6 +472,9 @@ export async function makeTokenizer({ REPO, C, V: V0 = null }) {
       if (s.kind === 'chess') {
         const b = gd.baseIdOf(s.id), rec = gd.chess(s.id);
         ti[oi + 1] = V.chessIdx.get(s.id) || 0;
+        const lo = ps.loadoutFor?.(rec) || {};
+        ti[oi + 12] = lo.skillIndex != null ? Math.max(0, Math.min(3, lo.skillIndex + 1)) : 0;
+        ti[oi + 13] = moduleCode(lo.moduleId || null);
         (rec.bonds || []).slice(0, 4).forEach((bd, j) => { ti[oi + 7 + j] = bondCode(bd); });
         const tr = gd.tierOf(s.id);
         fv[0] = 1; fv[6] = tr / 6; fv[7] = nrm(b) / 2; fv[8] = elite.has(b) ? 1 : 0;
@@ -517,6 +534,12 @@ export async function makeTokenizer({ REPO, C, V: V0 = null }) {
         case 'field': case 'bench': return [ut(a.uid), -1];
         case 'link': return [ut(a.source), ut(a.target)];
         case 'equip': return [ut(a.target), it(a.item)];
+        case 'command': {
+          const t = a.target || {};
+          if (t.uid !== undefined) return [ut(t.uid), -1];
+          if (t.slot !== undefined) return [shopTok[t.slot] ?? -1, -1];
+          return [-1, -1];
+        }
         default: return [-1, -1];
       }
     });

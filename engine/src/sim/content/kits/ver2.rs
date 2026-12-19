@@ -1,4 +1,4 @@
-//! 规程 / 第一期 operator kits: ver-kaitou.js (折光 S2), op-pallas.js (帕拉斯 S1 / S3 + talents), ver-pianst.js (车尔尼 S2),
+//! 规程 / 第一期 operator kits: ver-kaitou.js (折光 S2), op-pallas.js (帕拉斯 S1 / S2 / S3 + talents), ver-pianst.js (车尔尼 S2),
 //! ver-ethan.js (伊桑 S2). The other skills of each are todo.
 use serde_json::Value;
 use super::{enemies_in_grid, is_main_hit, module_bb, num, on_hit_by, pos_dur, rec_bb, selected_skill_id, skill_rec, stat_buff, talent_bb, toggle_buff, trait_bb, up, desc_of, allies_for};
@@ -108,10 +108,24 @@ fn blessing_holder(b: &mut Battle, unit: UId) -> UId {
 pub fn pallas(b: &mut Battle, u: UId) -> Kit {
     let chess = b.units[u].def.op().raw.clone();
     let (t0, t1) = (talent_bb(&chess, 0), talent_bb(&chess, 1));
-    let sid = selected_skill_id(b, u);
-    if sid.as_deref() == Some("skchr_pallas_2") { todo!("pallas skill {:?}", sid); }
     let b1 = rec_bb(skill_rec(&chess, "skchr_pallas_1").as_ref());
     let s1 = SkillSpec { kind: Some("instant".into()), attack: Some(ProfileOv { atk_scale: Some(num(b1.get("atk_scale"), 1.0)), hits: Some(2.0), ..Default::default() }), ..Default::default() };
+    // S2 信念的长鞭: ATK +, one tile more forward; each landed attack can stun its target.
+    let b2 = rec_bb(skill_rec(&chess, "skchr_pallas_2").as_ref());
+    let (stun_prob, stun_dur) = (num(b2.get("attack@buff_prob"), 0.0), num(b2.get("attack@stun"), 0.0));
+    let s2 = SkillSpec {
+        kind: Some("duration".into()),
+        mods: Some(vec![("atkPct".into(), num(b2.get("atk"), 0.0))]),
+        targeting: Some(Targeting { range_extend: crate::jsmath::max(0.0, crate::jsmath::round(num(b2.get("ability_range_forward_extend"), 0.0))), ..Default::default() }),
+        attack: Some(ProfileOv {
+            on_hit: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+                let t = match c.target { Some(t) if bt.units[t].alive && bt.units[t].side == Side::Enemy => t, _ => return };
+                if bt.rng.next() < stun_prob { bt.apply_status(t, "stun", StatusOpts { duration: Some(stun_dur), source: Some(c.unit), ..Default::default() }); }
+            })),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
     // S3 英勇的祝福: ATK +, max targets; the holder (the low-ground operator in front, else herself) gets DEF / block here and
     // the 精力充沛 through the shared peak tick (blessingHolder / bless)
     let b3 = rec_bb(skill_rec(&chess, "skchr_pallas_3").as_ref());
@@ -140,7 +154,7 @@ pub fn pallas(b: &mut Battle, u: UId) -> Kit {
         on_start: Some(bless.clone()), on_tick: Some(bless.clone()), on_end: Some(bless),
         ..Default::default()
     };
-    let skill = super::select_spec(b, u, None, vec![("skchr_pallas_1", s1), ("skchr_pallas_3", s3)]);
+    let skill = super::select_spec(b, u, None, vec![("skchr_pallas_1", s1), ("skchr_pallas_2", s2), ("skchr_pallas_3", s3)]);
     let (hp0, atk0) = (num(t0.get("peak_performance.hp_ratio"), 0.8), num(t0.get("peak_performance.atk"), 0.0));
     let birth = Rc::new(move |b: &mut Battle, unit: UId| {
         let set = peak_sources(b);

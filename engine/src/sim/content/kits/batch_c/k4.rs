@@ -131,7 +131,7 @@ pub fn rosesa(b: &mut Battle, u: UId) -> Kit {
 /// 4_09 水月: S1 唤醒 (charges: next attack ×atk_scale, talent 1 ×talent_scale), S2 囚徒困境 (default spec), 创伤性癔症 (arts on the lowest-HP enemies hit),
 /// 反移情 (ATK while an enemy in range is low), module slow aura
 pub fn mizuki(b: &mut Battle, u: UId) -> Kit {
-    need_skill(b, u, "mizuki", &["skchr_mizuki_1", "skchr_mizuki_2"]);
+    need_skill(b, u, "mizuki", &["skchr_mizuki_1", "skchr_mizuki_2", "skchr_mizuki_3"]);
     let bb = sel_bb(b, u);
     let (t0, t1, mb) = (tbb(b, u, 0), tbb(b, u, 1), module_bb4(b, u));
     let sid = super::super::selected_skill_id(b, u);
@@ -140,7 +140,23 @@ pub fn mizuki(b: &mut Battle, u: UId) -> Kit {
     // S2 囚徒困境 (the default spec): BAT −, ATK + (talent 1 +1 target & bind below)
     let bat_pct = { let x = n4(Some(&serde_json::json!(b.units[u].def.op().stats.bat)), 1.0); let x = if x == 0.0 || x.is_nan() { 1.0 } else { x }; crate::jsmath::max(-0.9, n4(bb.get("base_attack_time"), 0.0) / x) };
     let s2spec = SkillSpec { kind: Some("duration".into()), mods: Some(vec![("batPct".into(), bat_pct), ("atkPct".into(), n4(bb.get("atk"), 0.0))]), ..Default::default() };
-    let skill = select_spec(b, u, Some(s2spec), vec![("skchr_mizuki_1", s1spec)]);
+    // S3 镜花水月: wider range, ATK + (talent 1 +2 targets & stun); an attack that hits fewer than 3 enemies costs 15 % max HP
+    let g3 = b.units[u].def.op().skill.as_ref().and_then(|s| s.range_grid.clone()).filter(|g| !g.is_empty());
+    let hp_cost = n4(bb.get("attack@hp_ratio"), 0.15);
+    let s3spec = SkillSpec {
+        kind: Some("duration".into()),
+        mods: Some(vec![("atkPct".into(), n4(bb.get("atk"), 0.0))]),
+        targeting: g3.map(|g| Targeting { range_grid: Some(g), ..Default::default() }),
+        on_attack: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+            let unit = c.unit;
+            let hit = c.targets.iter().filter(|&&e| bt.units[e].side == Side::Enemy).count();
+            if hit >= 3 { return; }
+            let amount = bt.units[unit].s().max_hp * hp_cost;
+            bt.deal_hp_lose(unit, amount, None, vec!["skill".into(), "selfLoss".into()], false);
+        })),
+        ..Default::default()
+    };
+    let skill = select_spec(b, u, Some(s2spec), vec![("skchr_mizuki_1", s1spec), ("skchr_mizuki_3", s3spec)]);
     let n0 = crate::jsmath::max(1.0, n4(t0.get("attack@max_target"), 1.0).floor());
     let n_act = n4(bb.get("attack@max_target"), 1.0).floor();
     let tscale = n4(bb.get("talent_scale"), 2.0);
@@ -283,7 +299,7 @@ fn inspire_stat(b: &mut Battle, target: UId, val: f64, src: UId, hp: bool) {
 /// 4_25 魔王: S3 编织重构现世 (default spec: trait ratio, 鼓舞 max HP, HP redistribution), S2 明日渺远不及 (motes cap +3 and 6 at once, they orbit wider and hit enemies: true damage + bind; 鼓舞 ATK to the
 /// allies in range), 过往尘埃 (motes on nearby operators ×trait regen), 魔王残响 (−damage from 萨卡兹), module ATK
 pub fn cetsyr(b: &mut Battle, u: UId) -> Kit {
-    need_skill(b, u, "cetsyr", &["skchr_cetsyr_2", "skchr_cetsyr_3"]);
+    need_skill(b, u, "cetsyr", &["skchr_cetsyr_1", "skchr_cetsyr_2", "skchr_cetsyr_3"]);
     let bb = sel_bb(b, u);
     let (t0, t1, mb) = (tbb(b, u, 0), tbb(b, u, 1), module_bb4(b, u));
     let sid = super::super::selected_skill_id(b, u);
@@ -322,6 +338,28 @@ pub fn cetsyr(b: &mut Battle, u: UId) -> Kit {
     let bard_base: Rc<std::cell::Cell<Option<f64>>> = Rc::new(std::cell::Cell::new(None));
     let redist: Rc<std::cell::Cell<f64>> = Rc::new(std::cell::Cell::new(0.0));
     let (bb1, bb2, r1, r2) = (bard_base.clone(), bard_base, redist.clone(), redist);
+    let (s1b1, s1b2, s1_ratio) = (bb1.clone(), bb2.clone(), s3_ratio.clone());
+    // S1 往昔萦绕身旁 (SP_FULL toggle, unlimited): trait AURA ratio → attack@atk_to_hp_recovery_ratio
+    let s1spec = SkillSpec {
+        kind: Some("toggle".into()),
+        trigger_rule: Some("SP_FULL".into()),
+        on_start: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+            let unit = c.unit;
+            let cur = bt.units[unit].profile.as_ref().and_then(|p| p.extra.get("auraRatio").and_then(|x| x.as_f64()));
+            if s1b1.get().is_none() { s1b1.set(cur); }
+            if let Some(p0) = bt.units[unit].profile.as_ref() {
+                let mut p = (**p0).clone();
+                match n4(s1_ratio.as_ref(), f64::NAN) { v if !v.is_nan() => { p.extra.insert("auraRatio".into(), v.into()); } _ => match s1b1.get() { Some(v) => { p.extra.insert("auraRatio".into(), v.into()); } None => { p.extra.remove("auraRatio"); } } }
+                bt.units[unit].profile = Some(Rc::new(p));
+            }
+        })),
+        on_end: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+            if let Some(v) = s1b2.get() {
+                if let Some(p0) = bt.units[c.unit].profile.as_ref() { let mut p = (**p0).clone(); p.extra.insert("auraRatio".into(), v.into()); bt.units[c.unit].profile = Some(Rc::new(p)); }
+            }
+        })),
+        ..Default::default()
+    };
     let s3spec = SkillSpec {
         kind: Some("duration".into()),
         targeting: g3.map(|g| Targeting { range_grid: Some(g), ..Default::default() }),
@@ -359,7 +397,7 @@ pub fn cetsyr(b: &mut Battle, u: UId) -> Kit {
         })),
         ..Default::default()
     };
-    let skill = select_spec(b, u, Some(s3spec), vec![("skchr_cetsyr_2", s2spec)]);
+    let skill = select_spec(b, u, Some(s3spec), vec![("skchr_cetsyr_1", s1spec), ("skchr_cetsyr_2", s2spec)]);
     let (tcd, cd0) = (n4(bb.get("talent_cool_down"), 3.0), n4(t0.get("cooldown"), 6.0));
     let (orad, ascale, unmov) = (n4(bb.get("outside_radius"), 2.0), n4(bb.get("atk_scale"), 2.2), n4(bb.get("unmoveable_duration"), 3.0));
     let (rrad, tdur, tmul) = (n4(t0.get("range_radius"), 1.15), n4(t0.get("talent_duration"), 6.0), n4(t0.get("attack@trait_mul"), 1.5));

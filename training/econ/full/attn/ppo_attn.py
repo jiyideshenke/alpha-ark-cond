@@ -49,6 +49,9 @@ Speed options (2026-12-05; all off by default = the original loop):
                    so the CPUs only play the games. ECON_INFER_GPU = the server's physical GPU (default: the trainer's);
                    ECON_INFER_JOBS = rollout threads then (default JOBS; more than the CPUs, since a thread waits on the GPU);
                    ECON_INFER_EVAL=1 the evaluations too (default: they keep the CPU forward, comparable with earlier runs).
+  ECON_CONDITIONS=<json>  collect several strategy/core/loadout conditions per iteration, then merge them into one
+                   SH_TOK rollout (scripts/generate_conditions.py writes the spec). Conditions run sequentially; ECON_OVERLAP
+                   is disabled in this mode. Evaluations keep the single default condition.
 Data for the offline critic study (critic_study.py, B/E):
   ECON_KEEP=k      k random steps per game of every rollout → ECON_KEEP_DIR (default <run>/keep)/kNNNN.npz: their tokens
                    (ti, tf, tn), round, the behaviour net's value, phi (the probe with SH_PROBE=1 and ECON_PHI=0) and the
@@ -70,6 +73,7 @@ from model import AttnNet, pad_emb, pad_adam  # noqa: E402
 from tokens import Run  # noqa: E402
 from full_net import game_rewards, game_R, comp, GAMMA, REW, REAL_RW, FULL, PHI_W  # noqa: E402
 import full_net  # noqa: E402
+import multi_condition  # noqa: E402
 
 init, runp = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 ITERS = int(sys.argv[3]) if len(sys.argv) > 3 else 150; GAMES = int(sys.argv[4]) if len(sys.argv) > 4 else 3000; JOBS = sys.argv[5] if len(sys.argv) > 5 else '44'
@@ -81,12 +85,22 @@ SH_ENV = os.environ['ECON_SH_ENV']
 EVAL_GAMES = int(os.environ.get('ECON_EVAL_GAMES', 1000)); EVAL_GREEDY = os.environ.get('ECON_EVAL_GREEDY', '1') == '1'
 EVAL_EVERY = int(os.environ.get('ECON_EVAL_EVERY', 10))
 dev = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+if os.environ.get('ECON_TF32', '0') == '1':
+    try:
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.set_float32_matmul_precision('high')
+    except Exception as _e:
+        print('ECON_TF32 skipped', _e)
 WORLD, RANK = int(os.environ.get('WORLD_SIZE', 1)), int(os.environ.get('RANK', 0)); MAIN = RANK == 0
 if WORLD > 1:   # torchrun: one process per training GPU
     import datetime, builtins
     import torch.distributed as dist
     dev = torch.device('cuda', int(os.environ.get('LOCAL_RANK', 0))); torch.cuda.set_device(dev)
-    dist.init_process_group('nccl', timeout=datetime.timedelta(hours=6), device_id=dev)
+    try:
+        dist.init_process_group('nccl', timeout=datetime.timedelta(hours=6), device_id=dev)
+    except TypeError:   # torch < 2.3 has no device_id
+        dist.init_process_group('nccl', timeout=datetime.timedelta(hours=6))
     if not MAIN: builtins.print = lambda *a, **k: None   # rank 0 reports
 GPU_ROLL = os.environ.get('ECON_GPU_ROLL', '0') == '1' and dev.type == 'cuda'
 BF16 = os.environ.get('ECON_BF16', '0') == '1' and dev.type == 'cuda'
@@ -100,6 +114,11 @@ BENCH = os.environ.get('ECON_BENCH', ''); BENCH_N = int(os.environ.get('ECON_BEN
 INFER = os.environ.get('ECON_INFER', '0') == '1'; INFER_GPU = os.environ.get('ECON_INFER_GPU', '')
 INFER_JOBS = os.environ.get('ECON_INFER_JOBS') or JOBS; INFER_EVAL = os.environ.get('ECON_INFER_EVAL', '0') == '1'
 ROLL_RM = os.environ.get('ECON_ROLL_RM', '0') == '1'
+CONDITIONS_PATH = os.environ.get('ECON_CONDITIONS', '')
+CONDITIONS = multi_condition.load_spec(CONDITIONS_PATH) if CONDITIONS_PATH else None
+if CONDITIONS and OVERLAP and os.environ.get('ECON_OVERLAP_COND', '0') != '1':
+    print('ECON_CONDITIONS: disabling ECON_OVERLAP (set ECON_OVERLAP_COND=1 to opt in)', flush=True)
+    OVERLAP = False
 KEEP = int(os.environ.get('ECON_KEEP', 0)); KEEP_DIR = os.environ.get('ECON_KEEP_DIR') or os.path.join(os.path.abspath(sys.argv[2]), 'keep')
 os.makedirs(runp, exist_ok=True)
 log = open(os.path.join(runp, 'log.txt') if MAIN else os.devnull, 'a', encoding='utf-8'); netp = os.path.join(runp, 'cur')
@@ -277,7 +296,7 @@ def infer_up():
     raise RuntimeError('infer_server: no socket after 120 s')
 
 
-def start_collect(out, games, seed0, greedy, net_path):
+def start_collect(out, games, seed0, greedy, net_path, condition_iter=None):
     """sh_env in the background; stdout / stderr go to files beside the run dir (a pipe left unread while the update runs would
     block it)"""
     env = dict(os.environ, SH_TOK='1'); is_eval = os.path.basename(out) == 'eval'; jobs = JOBS
@@ -286,6 +305,9 @@ def start_collect(out, games, seed0, greedy, net_path):
             if k.strip(): env.pop(k.strip(), None)
     if INFER and (INFER_EVAL or not is_eval): env['ECON_INFER_SOCK'] = infer_up(); jobs = INFER_JOBS
     if ROLL_RM and is_eval: env['SH_TOK'] = '0'; env['SH_LITE'] = '1'   # the evaluation reads games.json only: no token / obs / dyn files
+    if CONDITIONS and not is_eval:
+        h = multi_condition.MultiHandle(CONDITIONS, out, games, seed0, greedy, net_path, jobs, SH_ENV, FULL, env, condition_iter or 0)
+        return h, out, time.time()
     fo, fe = open(out + '.stdout', 'w'), open(out + '.stderr', 'w')
     p = subprocess.Popen((['taskset', '-c', ENV_CPUS] if ENV_CPUS else []) + [SH_ENV, out, 'policy', str(games), str(seed0), net_path, '1' if greedy else '0', str(jobs)], cwd=FULL,
                          stdout=fo, stderr=fe, env=env)
@@ -310,8 +332,8 @@ def finish_collect(h):
     return info
 
 
-def collect(out, games, seed0, greedy, net_path=netp):
-    return finish_collect(start_collect(out, games, seed0, greedy, net_path))
+def collect(out, games, seed0, greedy, net_path=netp, condition_iter=None):
+    return finish_collect(start_collect(out, games, seed0, greedy, net_path, condition_iter))
 
 
 def dev_file(path, dt, shape, chunk=1 << 28):
@@ -501,6 +523,21 @@ def core_str(R):
     return f" coreL {keepL:.3f} coreGain {gain:+.2f} dv {np.mean([abs(x['v'][1] - x['v'][0]) for x, _ in c]):.3f}"
 
 
+def cond_log(it, R):
+    """ECON_CONDITIONS: per-condition mean R of this rollout → <run>/cond_log.jsonl and a min/max tag on the log line"""
+    rows = {}
+    for g in R.meta['games']:
+        c = g.get('condition') or {}
+        key = f"{c.get('band', '?')}|{c.get('core', '?')}|{c.get('loadout', '?')}"
+        r = rows.setdefault(key, [0.0, 0, 0])
+        r[0] += float(g.get('R', 0.0)); r[1] += 1; r[2] += 1 if g.get('err') else 0
+    if not rows: return ''
+    with open(os.path.join(runp, 'cond_log.jsonl'), 'a', encoding='utf-8') as f:
+        f.write(json.dumps({'it': it, 'conditions': {k: {'R': v[0] / v[1], 'games': v[1], 'errors': v[2]} for k, v in rows.items()}}, ensure_ascii=False) + '\n')
+    vals = [v[0] / v[1] for v in rows.values()]
+    return f" condR min {min(vals):.2f} max {max(vals):.2f} n {len(rows)}"
+
+
 def branch_str(R):
     """SH_HC_BRANCH: the weighted Hidden Core clear over the branched games and the clear rate per hidden core over every path
     that reached it (brW, then per boss)"""
@@ -550,7 +587,7 @@ def keep(it, R, mc):
 def launch(it):
     """ECON_OVERLAP: iteration it's rollout with the net as it is now"""
     k = it % 2; npth = os.path.join(runp, f'cur{k}'); export(net, npth)
-    return start_collect(os.path.join(runp, f'roll{k}'), GAMES, 70_000_000 + it * 10_000, False, npth)
+    return start_collect(os.path.join(runp, f'roll{k}'), GAMES, 70_000_000 + it * 10_000, False, npth, it)
 
 
 amp = lambda: torch.autocast(device_type=dev.type, dtype=torch.bfloat16, enabled=BF16)
@@ -698,7 +735,7 @@ try:
             rdir = os.path.join(runp, f'roll{it % 2}'); info = ready if ready is not None else finish_collect(pend); ready = None
             pend = launch(it + 1) if it + 1 < ITERS else None   # plays the pre-update net: one update stale
         else:
-            export(net, netp); rdir = os.path.join(runp, 'roll'); info = collect(rdir, GAMES, 70_000_000 + it * 10_000, False)
+            export(net, netp); rdir = os.path.join(runp, 'roll'); info = collect(rdir, GAMES, 70_000_000 + it * 10_000, False, condition_iter=it)
         t_wait = time.time() - t0; t1 = time.time(); prog(phase='load', t_phase=t1)
         if WORLD > 1: dp_cmd((it, it % 2 if OVERLAP else 2)); dp_weights()
         R = Roll(rdir, GPU_ROLL); roll_rm(rdir); t_ld = time.time() - t1
@@ -709,6 +746,7 @@ try:
         line = (f"iter {it} games {info['games']} err {info['errors']} R {info['R']:.2f} median {info['median']:.2f} dmg {info['dmg']:.2f} steps {R.N} "
                 f"pl {st['pl']:.4f} vl {st['vl']:.3f} ev {ev_:.3f} ent {st['ent']:.3f} kl {st['kl']:.4f} klBC {st['klbc']:.3f} clip {st['clip']:.3f} {time.time() - t0:.0f}s roll {info['_sec']:.0f}s upd {time.time() - t1:.0f}s"
                 + (f" wait {t_wait:.0f}s" if OVERLAP else '') + f" [load {t_ld:.0f} prep {t_pp:.0f} ppo {t_up:.0f}]" + branch_str(R) + core_str(R))
+        if CONDITIONS: line += cond_log(it, R)
         del R
         if it % EVAL_EVERY == EVAL_EVERY - 1 or it == ITERS - 1:
             if OVERLAP and pend is not None:   # let the next rollout finish first: one sh_env at a time (memory), the eval gets the CPU

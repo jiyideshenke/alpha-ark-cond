@@ -1,5 +1,5 @@
 //! 自选 近卫 / 重装 kits: op-helage.js (赫拉格 S2), op-demetr.js (贝洛内 S2), op-judge.js (斥罪 S2), op-headb2.js (怒潮凛冬 S2 / S3),
-//! op-irene.js (艾丽妮 S3) — with their talents, traits and modules. The other skills are todo.
+//! op-irene.js (艾丽妮 S3) — with their talents, traits and modules. helage/demetr/judge/irene support their listed skills; headb2 supports S1 / S2 / S3.
 use super::super::{allies_for, enemies_in_grid, give_sp, num, on_hit_by, on_hit_on, rec_bb, select_spec, selected_skill_id, skill_rec, stat_buff, talent_bb, toggle_buff, trait_bb, up};
 use super::{any, bb_of, deal_sourceless, ground, grid_lit, grid_val, hold_protect, no_ally_targets, once, sk_on, talent_at, PROTECT_TICK_HOLD};
 use crate::sim::attack::{DamageInfo, DmgOpts, ObserveEvent};
@@ -430,19 +430,21 @@ fn hammer(b: &mut Battle, unit: UId, k: i32, p: &Rc<HeadP>) {
     highland_round(b, unit, cx, cy, k - 1, p);
 }
 pub fn headb2(b: &mut Battle, u: UId) -> Kit {
-    const S3: &str = "skchr_headb2_3";
+    const S1: &str = "skchr_headb2_1"; const S3: &str = "skchr_headb2_3";
     const STEP_KEY: &str = "skill:headb2:step"; const TIDE_KEY: &str = "talent:headb2:tide"; const TIDE_IV: f64 = 0.25;
     const STUDENTS: [&str; 7] = ["char_196_sunbr", "char_115_headbr", "char_194_leto", "char_405_absin", "char_195_glassb", "char_197_poca", "char_1051_headb2"];
     const HAMMER_FRAMES: [f64; 5] = [33.0, 84.0, 133.0, 182.0, 233.0];
     let chess = b.units[u].def.op().raw.clone();
     let (t0, t1) = (talent_bb(&chess, 0), talent_bb(&chess, 1));
     let tb = trait_bb(&chess);
-    let (b2, b3) = (bb_of(&chess, "skchr_headb2_2"), bb_of(&chess, S3));
+    let (b1, b2, b3) = (bb_of(&chess, S1), bb_of(&chess, "skchr_headb2_2"), bb_of(&chess, S3));
     let p = Rc::new(HeadP { hx_scale: num(tb.get("atk_scale_e"), 1.0), hx_cnt: num(tb.get("cnt"), f64::INFINITY), splash_atk: num(t0.get("attack@splash_atk_scale"), 0.0),
         sluggish: num(t0.get("attack@sluggish"), 0.0), bonus: num(b3.get("splash_atk_scale_bonus"), 1.0), unmovable: num(b3.get("unmovable"), 1.0),
         sp_per: num(b2.get("sp_per_highland"), 0.0), atk_scale: num(b3.get("atk_scale"), 1.0), trait_share: num(tb.get("attack@atk_scale_2"), 0.5), splash_mul: num(t0.get("damage_scale"), 1.0) });
     let sid = selected_skill_id(b, u);
-    if sid.as_deref() != Some(S3) && sid.as_deref() != Some("skchr_headb2_2") { todo!("headb2 skill {:?}", sid); }
+    if sid.as_deref() != Some(S3) && sid.as_deref() != Some("skchr_headb2_2") && sid.as_deref() != Some(S1) { todo!("headb2 skill {:?}", sid); }
+    // S1 誓不低头 (duration): ATK / ASPD + for the skill duration
+    let s1 = SkillSpec { kind: Some("duration".into()), mods: Some(vec![("atkPct".into(), num(b1.get("atk"), 0.0)), ("aspd".into(), num(b1.get("attack_speed"), 0.0))]), ..Default::default() };
     // S2 绝不罢休 (toggle, SP_FULL): skill range, ATK / DEF + for `duration` s; from the second cast of a deployment the
     // second values and no end (mem.headb2S2Casts, reset on deploy)
     const S2_KEY: &str = "skill:headb2:s2";
@@ -493,7 +495,7 @@ pub fn headb2(b: &mut Battle, u: UId) -> Kit {
         }) }),
         on_end: Some(Rc::new(|bt: &mut Battle, c: &mut SkillCtx| { bt.remove_buff_key(c.unit, STEP_KEY); })),
         ..Default::default() };
-    let skill = select_spec(b, u, None, vec![("skchr_headb2_2", s2), (S3, s3)]);
+    let skill = select_spec(b, u, None, vec![(S1, s1), ("skchr_headb2_2", s2), (S3, s3)]);
     let splash_mul = p.splash_mul;
     let surge = Rc::new(move |b: &mut Battle, unit: UId| {
         if splash_mul == 1.0 { return; }

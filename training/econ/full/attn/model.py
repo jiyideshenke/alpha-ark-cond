@@ -5,11 +5,12 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-TI, TF, NTYPE = 12, 32, 5
+TI, TF, NTYPE = 17, 32, 5
 NCHESS, NITEM, NBOND, NY, NCT = 313, 117, 27, 64, 16
 # embedding sections (size = largest value + 1; value 0 = absent → the shared zero row)
 SECS = [('chess', NCHESS), ('item', NITEM), ('bond', NBOND), ('boss', 12), ('pair', 12), ('round', 17), ('phase', 5),
-        ('cell', 37), ('slot', 9), ('face', 5), ('where', 4), ('hcboss', 7), ('stage', 11), ('tilecnt', 121)]
+        ('cell', 37), ('slot', 9), ('face', 5), ('where', 4), ('hcboss', 7), ('stage', 11), ('tilecnt', 121),
+        ('strategy', 62), ('coremask', 1024), ('loadout', 1024), ('signature', 1024), ('skill', 4), ('module', 1024)]
 # 'hcboss' (2026-12-06, stronghold-rs tokens.rs HIDDEN): the global token's column 5, the hidden core from the Hidden Core round
 # on. It is the last section, so the rows before it keep their places: an older checkpoint loads with pad_emb (zero rows: the
 # same outputs until training moves them).
@@ -29,7 +30,9 @@ MAP = {(0, 1): 'boss', (0, 2): 'pair', (0, 3): 'round', (0, 4): 'phase',
        (1, 7): 'bond', (1, 8): 'bond', (1, 9): 'bond', (1, 10): 'bond', (1, 11): 'where',
        (2, 1): 'chess', (2, 2): 'item', (2, 5): 'slot', (2, 7): 'bond', (2, 8): 'bond', (2, 9): 'bond', (2, 10): 'bond',
        (3, 1): 'bond', (4, 1): 'item', (4, 11): 'where', (0, 5): 'hcboss', (0, 6): 'stage',
-       (0, 7): 'tilecnt', (0, 8): 'tilecnt', (0, 9): 'tilecnt', (0, 10): 'tilecnt', (0, 11): 'tilecnt'}
+       (0, 7): 'tilecnt', (0, 8): 'tilecnt', (0, 9): 'tilecnt', (0, 10): 'tilecnt', (0, 11): 'tilecnt',
+       (0, 12): 'strategy', (0, 13): 'coremask', (0, 14): 'loadout', (0, 15): 'signature', (0, 16): 'signature',
+       (1, 12): 'skill', (1, 13): 'module', (2, 12): 'skill', (2, 13): 'module'}
 
 
 def pad_emb(sd, m):

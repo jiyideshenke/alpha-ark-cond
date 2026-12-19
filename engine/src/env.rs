@@ -57,7 +57,7 @@ pub struct Cfg { pub greedy: bool, pub phi: f64, pub no_hunt: bool, pub hard_ban
     pub band: String }
 
 /// the strategies (bands) whose effects are ported (command, opening strategy, the band's own rules)
-pub const PORTED_BANDS: [&str; 1] = ["band_bonus"];
+pub const PORTED_BANDS: [&str; 60] = ["band_amedic", "band_amiya", "band_bond", "band_bonus", "band_breakaway", "band_cannot", "band_clementia", "band_closeout", "band_copy", "band_damaztic", "band_dance", "band_ducklord", "band_egir", "band_emperor", "band_equipment", "band_evolve", "band_fang", "band_fund", "band_gain", "band_harold", "band_high", "band_iberia", "band_ioleta", "band_jenga", "band_jesica", "band_kazimier", "band_kjerag", "band_kjerag2", "band_lethania", "band_limit", "band_lmlee", "band_mech", "band_mess", "band_mlynar", "band_pepe", "band_pith", "band_prepfin", "band_price", "band_pudd", "band_qalaisa", "band_random", "band_rich", "band_sargon", "band_sarkazb", "band_sell", "band_shield", "band_siracusa", "band_smith", "band_substitute", "band_support", "band_survive", "band_takecare", "band_transfer", "band_treasure", "band_upgrade", "band_ursus", "band_victoria", "band_weakness", "band_yan", "band_yan2"];
 /// env_full.mjs ECON_BAND default
 pub const DEFAULT_BAND: &str = "band_bonus";
 
@@ -129,20 +129,8 @@ impl<'d> Game<'d> {
         g.bonds = g.compute_bonds();
         g
     }
-    /// syncCommand (band_bonus: one PASSIVE row, no upgrades)
-    pub fn sync_command(&mut self) {
-        let d = self.d;
-        let band = match self.band_id.as_ref().and_then(|b| d.rec("bands", b)) { Some(b) => b, None => { self.command = None; return; } };
-        let skills: &[Value] = band.get("skills").and_then(|x| x.as_array()).map(|v| v.as_slice()).unwrap_or(&[]);
-        if skills.is_empty() { self.command = None; return; }
-        if self.command.as_ref().map(|c| Some(&c.band_id) != self.band_id.as_ref()).unwrap_or(true) {
-            let bid = self.band_id.clone().unwrap();
-            let s = &skills[0];
-            let eff = s["effectId"].as_str().unwrap().to_string();
-            self.command = Some(Command { band_id: bid, current_effect_id: Some(eff.clone()), records: vec![CommandRecord { effect_id: eff, current_cost: crate::jsv::to_number(s.get("cost")), used: 0, round: self.round, ready_round: 0, total_used: 0 }], swapped: false });
-        }
-        // next: null on 复奏 → no upgrade loop
-    }
+    /// syncCommand: generic 规程 command state machine (see band.rs).
+    pub fn sync_command(&mut self) { self.sync_command_full(); }
     /// beginCommandPrep
     fn begin_command_prep(&mut self) {
         self.sync_command();
@@ -256,6 +244,9 @@ pub fn run_game_cap<'d>(sh: &'d Shared, cfg: &Cfg, seed: u32, replay: Option<&Re
     // SH_ENEMY_BLEND: the game's enemy-strength position t (teach::enemy_scale), on this thread until the game ends
     let _blend = crate::teach::BlendGuard::new(seed);
     let mut g = Game::new(d, seed);
+    // The seat's external skill/module loadout (SH_LOADOUT), also used by command reserves.
+    g.loadout = sh.tabs.loadout.iter().map(|(&c, &(s, ref m))| (c, s, m.clone())).collect();
+    g.loadout.sort_by_key(|x| x.0);
     let mut tr: Vec<String> = vec![];
     let mut wrs = ImulLcg { s: (((seed ^ 0x27d4_eb2f).wrapping_mul(2246822519)) ^ 0x9e37_79b9) };
     g.wrs_s = wrs.s;
@@ -961,6 +952,10 @@ fn decide(g: &mut Game, sh: &Shared, cfg: &Cfg, ctx: &crate::econ::cands::Ctx, p
         let mut rnd = || rs.next();
         let (mut a, logp) = policy::sample(&logits, &mut rnd, cfg.greedy);
         if let Some(rp) = replay { if rp.use_actions { if let Some(&ja) = rp.actions.get(*dec_n) { if ja < cands.len() { a = ja; } } } }
+        // Test-only hook for the command vertical slice: always take the first available command.
+        if std::env::var("SH_FORCE_COMMAND").as_deref() == Ok("1") {
+            if let Some(i) = cands.iter().position(|c| matches!(c.act, crate::econ::cands::Act::Command(_))) { a = i; }
+        }
         (a, logp, value, Some(logits))
     };
     if cfg.trace {

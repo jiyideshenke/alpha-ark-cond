@@ -4,10 +4,11 @@ use super::gains::{Gains, Link};
 use super::tabs::Tabs;
 use crate::data::{BId, CId, Data};
 use crate::game::*;
+use crate::band::CommandTarget;
 use serde_json::{json, Value};
 
 pub const T_END: u8 = 0; pub const T_BUY: u8 = 1; pub const T_SELL: u8 = 2; pub const T_REFRESH: u8 = 3; pub const T_LEVEL: u8 = 4; pub const T_FREEZE: u8 = 5;
-pub const T_FIELD: u8 = 6; pub const T_BENCH: u8 = 7; pub const T_EQUIP: u8 = 8; pub const T_OFFER: u8 = 9; pub const T_CARD: u8 = 10; pub const T_LINK: u8 = 11;
+pub const T_FIELD: u8 = 6; pub const T_BENCH: u8 = 7; pub const T_EQUIP: u8 = 8; pub const T_OFFER: u8 = 9; pub const T_CARD: u8 = 10; pub const T_LINK: u8 = 11; pub const T_COMMAND: u8 = 12;
 pub const BONDS: [&str; 26] = ["yanShip", "sargonShip", "victoriaShip", "kjeragShip", "egirShip", "siracusaShip", "kazimierzShip", "ursusShip", "iberiaShip", "lethaniaShip", "preciShip", "swiftShip", "skillfulShip", "steadShip", "deputShip", "visiShip", "miraShip", "investShip", "raidShip", "indomShip", "maniShip", "emptyShip", "soloShip", "suntShip", "docShip", "arcaneShip"];
 pub const PIECE_DYN: usize = 8;
 /// the dyn width the vocab files, the 选择自编 table and every unwidened net have (cands.mjs DYN_BASE)
@@ -63,10 +64,10 @@ const LEADER_PAIRS: [&str; 10] = ["1000/25", "1100/60", "700/50", "500/50", "103
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act { End, SkipOffer, Refresh, Level, Freeze, Buy(usize), Sell(u32), Offer(usize), Equip(u32, u32), Link(u32, u32), Bench(u32), Field(u32), Card(usize), Destroy(u32),
     /// 选择自编 (crate::diy): bring candidate (tier index, candidate index) of the table / stop bringing this tier
-    Diy(usize, usize), DiyStop }
+    Diy(usize, usize), DiyStop, Command(CommandTarget) }
 impl Act {
     pub fn kind(&self) -> &'static str {
-        match self { Act::End => "end", Act::SkipOffer => "skipOffer", Act::Refresh => "refresh", Act::Level => "level", Act::Freeze => "freeze", Act::Buy(_) => "buy", Act::Sell(_) => "sell", Act::Offer(_) => "offer", Act::Equip(..) => "equip", Act::Link(..) => "link", Act::Bench(_) => "bench", Act::Field(_) => "field", Act::Card(_) => "card", Act::Destroy(_) => "destroy", Act::Diy(..) => "diy", Act::DiyStop => "diyStop" }
+        match self { Act::End => "end", Act::SkipOffer => "skipOffer", Act::Refresh => "refresh", Act::Level => "level", Act::Freeze => "freeze", Act::Buy(_) => "buy", Act::Sell(_) => "sell", Act::Offer(_) => "offer", Act::Equip(..) => "equip", Act::Link(..) => "link", Act::Bench(_) => "bench", Act::Field(_) => "field", Act::Card(_) => "card", Act::Destroy(_) => "destroy", Act::Diy(..) => "diy", Act::DiyStop => "diyStop", Act::Command(_) => "command" }
     }
     pub fn json(&self) -> String {
         match self {
@@ -74,6 +75,7 @@ impl Act {
             Act::Sell(u) | Act::Bench(u) | Act::Field(u) | Act::Destroy(u) => json!({"kind": self.kind(), "uid": u}).to_string(),
             Act::Equip(i, t) => json!({"kind": "equip", "item": i, "target": t}).to_string(),
             Act::Link(s, t) => json!({"kind": "link", "source": s, "target": t}).to_string(),
+            Act::Command(t) => json!({"kind": "command", "target": t.json()}).to_string(),
             _ => json!({"kind": self.kind()}).to_string(),
         }
     }
@@ -284,6 +286,17 @@ impl<'d> Game<'d> {
         if shop_open && (self.shop.free_refreshes > 0 || self.funds >= 1.0) { let mut c = cand(T_REFRESH, Act::Refresh); self.misc(&mut c, 0.0, if self.shop.free_refreshes > 0 { 0.0 } else { 1.0 }, hand_free); out.push(c); }
         if shop_open && self.shop.level < d.max_shop_level() && self.funds >= crate::jsmath::max(0.0, self.shop.upgrade_price) { let mut c = cand(T_LEVEL, Act::Level); self.misc(&mut c, 0.0, crate::jsmath::max(0.0, self.shop.upgrade_price), hand_free); out.push(c); }
         if shop_open && !self.shop.frozen && !ex.froze { let mut c = cand(T_FREEZE, Act::Freeze); self.misc(&mut c, 0.0, 0.0, hand_free); out.push(c); }
+        for target in self.command_targets() {
+            let mut c = cand(T_COMMAND, Act::Command(target.clone()));
+            match &target {
+                CommandTarget::Chess(uid) => { if let Some(p) = self.piece(*uid) { c.a = tabs.vocab.chess_idx[p.id as usize]; } }
+                CommandTarget::Shop(slot) => c.a = (*slot + 1) as u16,
+                CommandTarget::Tile(row, col) => c.a = ((row - 9) * 9 + (col - 2) + 1).max(0) as u16,
+                CommandTarget::None => {}
+            }
+            self.misc(&mut c, 0.0, self.command_cost(), hand_free);
+            out.push(c);
+        }
         for i in 0..if shop_open { self.shop.slots.len() } else { 0 } {
             let s = match &self.shop.slots[i] { Some(s) if !s.sold => s.clone(), _ => continue };
             let price = self.price_of(&s);
@@ -421,6 +434,7 @@ impl<'d> Game<'d> {
                 for r in 9..=12 { for col in 2..=10 { if self.board.has((r, col)) { continue; } if self.move_to_board(*u, r, col, Dir::Right).is_ok() { return true; } } }
                 false
             }
+            Act::Command(t) => self.use_command(t.clone()),
             Act::Card(_) | Act::Diy(..) | Act::DiyStop => false,
         }
     }

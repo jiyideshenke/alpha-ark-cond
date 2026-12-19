@@ -35,6 +35,8 @@ pub struct Tabs {
     pub ops: HashMap<String, OpTab>,
     pub zones: Value,
     pub vocab: Vocab,
+    /// base chess id -> (skill index, module id) from SH_LOADOUT; used by condition tokens.
+    pub loadout: HashMap<crate::data::CId, (i64, Option<String>)>,
 }
 fn arr(v: &Value) -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default() }
 fn read(f: &str) -> Value { serde_json::from_str(&std::fs::read_to_string(crate::version::econ_path(f)).unwrap()).unwrap() }
@@ -67,7 +69,15 @@ impl Tabs {
             chess, items, chess_idx, item_idx,
             hslot: v.get("hslot").and_then(|x| x.as_array()).map(|a| a.iter().map(|x| x.as_u64().unwrap() as usize).collect()),
         };
-        Tabs { mults: arr(&t["mults"]), pairs: t["pairs"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect(), ops, zones, vocab }
+        let loadout_path = std::env::var("SH_LOADOUT").ok().filter(|s| !s.is_empty()).unwrap_or_else(crate::econ::tables::loadout_path);
+        let loadout_json: Value = serde_json::from_str(&std::fs::read_to_string(loadout_path).unwrap()).unwrap();
+        let mut loadout = HashMap::new();
+        for (id, row) in loadout_json.as_object().unwrap() {
+            if let Some(c) = d.cid(id) {
+                loadout.insert(c, (row.get("skill").and_then(|x| x.as_i64()).unwrap_or(0), row.get("module").and_then(|x| x.as_str()).map(|s| s.to_string())));
+            }
+        }
+        Tabs { mults: arr(&t["mults"]), pairs: t["pairs"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect(), ops, zones, vocab, loadout }
     }
     /// TAB.ops[id]?.t?.[pair]?.[0] || 0
     pub fn t0(&self, id: &str, pair: &str) -> f64 { self.ops.get(id).and_then(|o| o.t.get(pair)).and_then(|r| r.first()).copied().filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(0.0) }

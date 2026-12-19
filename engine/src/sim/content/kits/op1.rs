@@ -1,4 +1,4 @@
-//! High-frequency operator kits: op-heyak (S1, S2), op-vvana (S3), op-amgoat (S3), op-ebnhlz (S1), ver-greyy2.
+//! High-frequency operator kits: op-heyak (S1-S3), op-vvana (S3), op-amgoat (S3), op-ebnhlz (S1-S3), ver-greyy2.
 //! Only the skills the V3_1 bot loadouts select are ported; the others are todo.
 use super::{bat_mod, give_sp, is_elite_enemy, module_bb, num, on_hit_by, rec_bb, selected_skill_id, skill_rec, stat_buff, tagged, talent_bb, toggle_buff, trait_bb, up, allies_for, install_aura, enemies_in_grid, is_main_hit, charge_kind, pos_dur};
 use crate::sim::attack::DmgOpts;
@@ -22,9 +22,77 @@ fn has_hp(b: &Battle, t: UId) -> bool { b.has_hp(t) }
 fn is_elite(b: &Battle, e: UId) -> bool { let x = &b.units[e]; x.is_boss || matches!(&x.def, Def::Enemy(d) if d.rank == "ELITE" || d.rank == "BOSS") }
 fn set_grid(b: &mut Battle, u: UId, g: &Grid) { if g.is_empty() || &b.units[u].range_grid == g { return; } b.units[u].range_grid = g.clone(); b.refresh_range(u); }
 
-// ---------------------------------------------------------------- 霍尔海雅 heyak (S1, S2)
+// ---------------------------------------------------------------- 霍尔海雅 heyak (S1-S3)
 const AWAY_TAG: &str = "heyak:away";
+const WIND_TAG: &str = "heyak:wind";
 const WEIGHTLESS_KEY: &str = "heyak:weightless";
+/// S3 博览者的狂语: three lanes, random 0-0.3 s release delay, 1 tile/s over 5 tiles; the hit scale ramps for 1.77 s.
+const WIND_LANES: [i32; 3] = [0, 1, -1];
+const WIND_DELAY: f64 = 0.3;
+const WIND_SPEED: f64 = 1.0;
+const WIND_RANGE: f64 = 5.0;
+const WIND_HALF: f64 = 0.5;
+const WIND_RAMP: f64 = 1.77;
+const R310: [(f64, f64); 15] = [(1.0, 0.0), (1.0, 1.0), (1.0, 2.0), (1.0, 3.0), (1.0, 4.0), (0.0, 0.0), (0.0, 1.0), (0.0, 2.0), (0.0, 3.0), (0.0, 4.0), (-1.0, 0.0), (-1.0, 1.0), (-1.0, 2.0), (-1.0, 3.0), (-1.0, 4.0)];
+#[derive(Clone)]
+struct HeyakWind { x: f64, y: f64, dx: f64, dy: f64, left: f64, age: f64, seq: u64 }
+type HeyakWinds = Rc<RefCell<Vec<HeyakWind>>>;
+/// inBox(e, x, y): the enemy body touches the whirlwind's 1x1 square.
+fn heyak_in_box(u: &Unit, x: f64, y: f64) -> bool {
+    match crate::sim::body::hit_rect(u) {
+        Some((x0, x1, y0, y1)) => x0 <= x + WIND_HALF && x1 >= x - WIND_HALF && y0 <= y + WIND_HALF && y1 >= y - WIND_HALF,
+        None => (u.x - x).abs() <= WIND_HALF + 1e-9 && (u.y - y).abs() <= WIND_HALF + 1e-9,
+    }
+}
+/// windHit: the nearest touched selectable enemy is lifted first, then takes the age-ramped arts damage.
+fn heyak_wind_hit(b: &mut Battle, unit: UId, w: &mut HeyakWind, bb: &Value, pen: f64) -> bool {
+    let prof = crate::sim::ai::effective_profile(b, unit);
+    let skip = prof.skip_enemy.clone();
+    let enemies = b.enemies.clone();
+    let mut best: Option<UId> = None;
+    let mut best_d = f64::INFINITY;
+    for e in enemies {
+        if !b.units[e].alive || !heyak_in_box(&b.units[e], w.x, w.y) || !b.can_target_enemy(Some(unit), e, Some(prof.rule())) { continue; }
+        if skip.as_ref().map(|f| f(b, e)).unwrap_or(false) { continue; }
+        let d = crate::sim::body::body_dist(&b.units[e], w.x, w.y);
+        if d < best_d - 1e-9 || ((d - best_d).abs() <= 1e-9 && best.map(|x| b.units[e].spawn_seq < b.units[x].spawn_seq).unwrap_or(false)) { best_d = d; best = Some(e); }
+    }
+    let t = match best { Some(t) => t, None => return false };
+    let away = !(b.units[unit].alive && b.units[unit].deployed && b.units[unit].deploy_seq == w.seq);
+    let lev = num(bb.get("attack@levitate"), 0.0);
+    if lev > 0.0 { status(b, t, "levitate", lev, None, Some(unit)); }
+    let lo = num(bb.get("attack@min_atk_scale"), 0.0);
+    let hi = num(bb.get("attack@max_atk_scale"), lo);
+    let scale = lo + (hi - lo) * crate::jsmath::min(1.0, w.age / WIND_RAMP);
+    if b.units[t].alive {
+        // JS's object-form resIgnoreFlat: -pen cancels only the module trait on an away whirlwind.
+        let mut tags = vec![WIND_TAG.to_string()];
+        if away { tags.push(AWAY_TAG.to_string()); }
+        let atk = b.units[unit].s().atk;
+        let mut info = crate::sim::attack::make_damage_info(&DmgOpts { amount: atk * scale, typ: "arts".into(), is_attack: true, is_skill: true, tags, ..Default::default() });
+        if away && pen > 0.0 { info.res_ignore_flat -= pen; }
+        b.resolve_damage(Some(unit), Some(unit), t, Rc::new(RefCell::new(info)));
+    }
+    true
+}
+/// releaseWinds: pending whirlwinds are not yet in existence if she leaves before their delay elapses.
+fn heyak_release_winds(b: &mut Battle, unit: UId, winds: &HeyakWinds, bb: &Value, pen: f64) {
+    let seq = b.units[unit].deploy_seq;
+    let dir = b.units[unit].dir;
+    let (fr, fc) = dir.vec();
+    let (x0, y0) = (b.units[unit].tile_c as f64, b.units[unit].tile_r as f64);
+    for lane in WIND_LANES {
+        let (dr, dc) = crate::game::rotate_offset(lane, 0, dir);
+        let delay = b.rng.range(0.0, WIND_DELAY);
+        let ws = winds.clone();
+        let bb2 = bb.clone();
+        b.after(delay, Rc::new(move |b2: &mut Battle, _s: &crate::sim::hooks::SchedRef| {
+            if !b2.units[unit].alive || !b2.units[unit].deployed || b2.units[unit].deploy_seq != seq { return; }
+            let mut w = HeyakWind { x: x0 + dc as f64, y: y0 + dr as f64, dx: fc as f64, dy: fr as f64, left: WIND_RANGE, age: 0.0, seq };
+            if !heyak_wind_hit(b2, unit, &mut w, &bb2, pen) { ws.borrow_mut().push(w); }
+        }), Owner::Unit(unit), false);
+    }
+}
 pub fn heyak(b: &mut Battle, u: UId) -> Kit {
     let chess = b.units[u].def.op().raw.clone();
     let (t0, t1) = (talent_bb(&chess, 0), talent_bb(&chess, 1));
@@ -42,6 +110,9 @@ pub fn heyak(b: &mut Battle, u: UId) -> Kit {
     let b1 = rec_bb(s1.as_ref());
     let s2r = skill_rec(&chess, "skchr_heyak_2");
     let b2 = rec_bb(s2r.as_ref());
+    let s3r = skill_rec(&chess, "skchr_heyak_3");
+    let b3 = rec_bb(s3r.as_ref());
+    let winds: HeyakWinds = Rc::new(RefCell::new(Vec::new()));
     // shots = max(1, floor(textCount(String(s2?.desc ?? ''), /(\d+)连发/, SHOTS 9, 'burst')))
     let s2desc = match s2r.as_ref().and_then(|r| r.get("desc")) { Some(Value::String(x)) => x.clone(), None | Some(Value::Null) => String::new(), Some(v) => v.to_string() };
     let shots = crate::jsmath::max(1.0, super::text_count(&s2desc, "", "连发", 9.0).floor()) as usize;
@@ -51,6 +122,28 @@ pub fn heyak(b: &mut Battle, u: UId) -> Kit {
             targeting: Some(Targeting { max_targets: Some(2.0), ..Default::default() }), attack: Some(ProfileOv { atk_scale: Some(num(b1.get("atk_scale"), 1.0)), ..Default::default() }), ..Default::default() })),
         // S2 群星逶迤: attack@atk_scale × ATK per shot (the shots: beforeAttack in install)
         Some("skchr_heyak_2") => Some(Rc::new(SkillSpec { kind: Some("duration".into()), attack: Some(ProfileOv { atk_scale: Some(num(b2.get("attack@atk_scale"), 1.0)), ..Default::default() }), ..Default::default() })),
+        Some("skchr_heyak_3") => {
+            let grid = s3r.as_ref().and_then(|r| match r.get("rangeGrid") { Some(Value::Array(a)) => Some(a.iter().map(|p| (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0))).collect::<Grid>()), _ => None }).unwrap_or_else(|| R310.to_vec());
+            let ws = winds.clone(); let bb = b3.clone();
+            Some(Rc::new(SkillSpec { kind: Some("duration".into()), mods: Some(vec![("batPct".into(), bat_mod(b3.get("base_attack_time"), &chess, ""))]),
+                targeting: Some(Targeting { range_grid: Some(grid), ..Default::default() }),
+                attack: Some(ProfileOv { no_attack: Some(true), ..Default::default() }),
+                on_tick: Some(Rc::new(move |bt: &mut Battle, c: &mut SkillCtx| {
+                    let unit = c.unit;
+                    if bt.units[unit].atk_cd > 0.0 || !bt.units[unit].can_act() || bt.units[unit].s().flags.has("disarm") { return; }
+                    let prof = crate::sim::ai::effective_profile(bt, unit);
+                    let skip = prof.skip_enemy.clone();
+                    let keys = bt.units[unit].range_keys.clone();
+                    let mut foes = bt.enemies_in_keys(&keys, Some(unit), Some(prof.rule()));
+                    if let Some(f) = skip { foes.retain(|&e| !f(bt, e)); }
+                    if foes.is_empty() { return; }
+                    bt.units[unit].atk_cd = bt.units[unit].s().interval;
+                    bt.units[unit].last_attack_at = bt.time;
+                    bt.units[unit].ustats.attacks += 1.0;
+                    heyak_release_winds(bt, unit, &ws, &bb, pen);
+                    if bt.has_hook("attack") { let mut cx = Ctx { attacker: Some(unit), targets: foes.into_iter().take(1).collect(), is_skill: true, ..Default::default() }; bt.emit("attack", &mut cx); }
+                })), ..Default::default() }))
+        }
         o => todo!("heyak skill {:?}", o),
     };
     let (sc, sil, hi) = (num(t0.get("atk_scale"), 1.0), num(t0.get("silence"), 0.0), num(t1.get("hp_ratio"), 1.0));
@@ -119,6 +212,22 @@ pub fn heyak(b: &mut Battle, u: UId) -> Kit {
                     if !d.borrow().is_attack || !d.borrow().is_skill || !(prob2 > 0.0) || !(lev2 > 0.0) { return; }
                     if b2.rng.chance(prob2) { status(b2, c.target.unwrap(), "levitate", lev2, None, Some(unit)); }
                 }), 10.0);
+                return;
+            }
+            if sid_rt.as_deref() == Some("skchr_heyak_3") {
+                // 博览者的狂语: whirlwinds already released keep flying after she leaves; pending releases do not.
+                let ws = winds.clone(); let bb = b3.clone();
+                bt.on("tick", Rc::new(move |b2: &mut Battle, c: &mut Ctx| {
+                    let dt = c.dt;
+                    let mut list = ws.borrow_mut();
+                    let mut i = list.len();
+                    while i > 0 { i -= 1;
+                        let w = &mut list[i];
+                        let step = crate::jsmath::min(WIND_SPEED * dt, w.left);
+                        w.x += w.dx * step; w.y += w.dy * step; w.left -= step; w.age += dt;
+                        if heyak_wind_hit(b2, unit, w, &bb, pen) || w.left <= 1e-9 { list.remove(i); }
+                    }
+                }), 0.0, Owner::None, false);
                 return;
             }
             if sid_rt.as_deref() != Some("skchr_heyak_1") { return; }
@@ -337,7 +446,7 @@ pub fn amgoat(b: &mut Battle, u: UId) -> Kit {
     }
 }
 
-// ---------------------------------------------------------------- 埃尼斯 ebnhlz (S1)
+// ---------------------------------------------------------------- 埃尼斯 ebnhlz (S1-S3)
 const REMNANT: &str = "token_10024_ebnhlz_rcube";
 #[derive(Default, Clone, Copy)]
 struct ERec { n: f64, e: f64, s1: bool, s3: bool }
@@ -439,14 +548,14 @@ pub fn ebnhlz(b: &mut Battle, u: UId) -> Kit {
     let (t2s, t2c, t2r, t2sp, t2e) = (num(t1.get("atk_scale"), 0.0), crate::jsmath::max(0.0, num(t1.get("cnt"), 0.0).floor()), num(t1.get("range_radius"), 1.1), num(t1.get("atk_scale_2"), 0.0), num(t1.get("element_atk_scale"), 0.0));
     let ep_ratio = num(hidden.get("ep_damage_ratio"), 0.0);
     let sid = selected_skill_id(b, u);
-    if sid.as_deref() != Some("skchr_ebnhlz_1") && sid.as_deref() != Some("skchr_ebnhlz_2") { todo!("ebnhlz skill {:?}", sid); }
+    if sid.as_deref() != Some("skchr_ebnhlz_1") && sid.as_deref() != Some("skchr_ebnhlz_2") && sid.as_deref() != Some("skchr_ebnhlz_3") { todo!("ebnhlz skill {:?}", sid); }
     let st: EbnRef = Rc::new(RefCell::new(None));
     let skill = if sid.as_deref() == Some("skchr_ebnhlz_1") {
         let desc = super::desc_of(s1.as_ref());
         let grid = s1.as_ref().and_then(|r| match r.get("rangeGrid") { Some(Value::Array(a)) => Some(a.iter().map(|p| (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0))).collect::<Grid>()), _ => None });
         Some(Rc::new(SkillSpec { kind: Some("duration".into()), mods: Some(vec![("batPct".into(), bat_mod(b1.get("base_attack_time"), &chess, &desc))]),
             targeting: Some(Targeting { range_grid: grid, ..Default::default() }), attack: Some(ProfileOv { atk_scale: Some(s1_scale), ..Default::default() }), ..Default::default() }))
-    } else {
+    } else if sid.as_deref() == Some("skchr_ebnhlz_2") {
         // S2 荒芜回响: instant, trigger NEVER (the kit's tick casts it); spends the energies (elite first) and places
         // energies + 1 旧日残影 on the free placeable tiles of his range (remnantTiles); no tile ⇒ the charge given back
         let s0 = st.clone();
@@ -464,6 +573,16 @@ pub fn ebnhlz(b: &mut Battle, u: UId) -> Kit {
                     count
                 }) as usize;
                 for &(r, cc) in tiles.iter().take(count) { bt.spawn_token(unit, REMNANT, r, cc, Some(remnant_kit(unit))); }
+            })), ..Default::default() }))
+    } else {
+        // S3 寂静之声: only elite / leader targets; stored energies become elite, and all but one return to normal at the end.
+        let s0 = st.clone(); let s1 = s0.clone();
+        Some(Rc::new(SkillSpec { kind: Some("duration".into()),
+            mods: Some(vec![("aspd".into(), num(b3.get("attack_speed"), 0.0)), ("atkPct".into(), num(b3.get("atk"), 0.0))]),
+            attack: Some(ProfileOv { skip_enemy: Some(Rc::new(|b2: &mut Battle, e: UId| !elite_or_leader(b2, e))), ..Default::default() }),
+            on_start: Some(Rc::new(move |_bt: &mut Battle, _c: &mut SkillCtx| { with_ebn(&s0, |v| { v.e += v.n; v.n = 0.0; }); })),
+            on_end: Some(Rc::new(move |_bt: &mut Battle, _c: &mut SkillCtx| {
+                with_ebn(&s1, |v| { let keep = crate::jsmath::min(v.e, e_max); v.n = crate::jsmath::min(n_max, v.n + v.e - keep); v.e = keep; });
             })), ..Default::default() }))
     };
     let yiyin = move |bt: &mut Battle, unit: UId, t: UId, attack_id: u64| {

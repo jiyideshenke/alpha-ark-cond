@@ -128,15 +128,26 @@ pub fn install(b: &mut Battle) {
             if !bond_active(b, pid, id) { continue; }
             let members: Vec<usize> = b.ally_units.iter().copied().filter(|&u| b.units[u].owner_id.as_deref() == Some(pid.as_str()) && b.units[u].kind == Kind::Op && is_member(b, u, id)).collect();
             if members.is_empty() { continue; }
-            let eff = bond_record(b, id).and_then(|r| r.get("effectId").and_then(|x| x.as_str()).map(|s| s.to_string())).unwrap_or_default();
-            // playerBondRecord: a 规程 指令 may swap the effect (input.bondEffectOverrides[effectId])
-            if b.players.iter().find(|p| &p.player_id == pid).and_then(|p| p.input.get("bondEffectOverrides").and_then(|o| o.get(&eff)).cloned()).map(|x| crate::jsv::truthy(Some(&x))).unwrap_or(false) { todo!("bondEffectOverrides (playerBondRecord)"); }
+            let mut eff = bond_record(b, id).and_then(|r| r.get("effectId").and_then(|x| x.as_str()).map(|s| s.to_string())).unwrap_or_default();
+            // playerBondRecord: a 规程 指令 may swap the effect (input.bondEffectOverrides[effectId]).
+            if let Some(replacement) = b.players.iter().find(|p| &p.player_id == pid)
+                .and_then(|p| p.input.get("bondEffectOverrides"))
+                .and_then(|o| o.get(&eff))
+                .and_then(|x| x.as_str()) {
+                eff = replacement.to_string();
+            }
             match eff.as_str() {
                 "bondeffect_sargon_2" => install_sargon2(b, pid, &eff, members),
                 "bondeffect_kjerag_2" => install_kjerag2(b, pid, &eff, members),
                 "bondeffect_yan_2" => install_yan2(b, pid, &eff, members),
                 "bondeffect_siracusa_2" => install_siracusa2(b, pid, &eff, members),
                 "bondeffect_kazimierz_2" => install_kazimierz2(b, pid, &eff, members),
+                "bondeffect_victoria_2" => install_victoria2(b, pid, &eff, members),
+                "bondeffect_egir_2" => install_egir2(b, pid, &eff, members),
+                _ if id == "yanShip" => install_yan(b, pid, &eff, members),
+                _ if id == "sargonShip" => install_sargon(b, pid, &eff, members),
+                _ if id == "kazimierzShip" => install_kazimierz(b, pid, &eff, members),
+                _ if id == "lateranoShip" => install_laterano(b, pid, &eff, members),
                 _ if id == "egirShip" && eff != "bondeffect_egir_2" => {
                     // core.js install: the bond record's 盟约 buff, else the effect record's (key act1autochess_bond_eff_egir)
                     let key = "act1autochess_bond_eff_egir";
@@ -911,10 +922,63 @@ fn install_kazimierz_core(b: &mut Battle, pid: &str, bb: &serde_json::Map<String
         a(bt);
       }), 0.0, Owner::None, false); }
     on_layers(b, pid, "kazimierzShip", apply);
-    if !reached(b, pid, "kazimierzShip", nb(bb, "power_bond_char_cnt")) { return; }
-    // the 盟约 6-member parts (no V3_1 blackboard carries them)
-    if nb(bb, "damage_interval") > 0.0 && nb(bb, "damage_atk_scale") > 0.0 { todo!("盟约 卡西米尔 6: the blocking members' pulse"); }
-    if nb(bb, "pure_atk_scale") > 0.0 { todo!("盟约 卡西米尔 6: the non-blocking members' true ADDITION damage"); }
+}
+/// core.js installKazimierz(battle, pid, bb, members) (V3_1_1's bondeffect_kazimierz): the deploy ATK bonus, then at 6:
+/// blocking members pulse 真实伤害 + stun around them every damage_interval s, and non-blocking members' NORMAL damage
+/// carries a source-less true ADDITION hit of pure_atk_scale × ATK
+fn install_kazimierz(b: &mut Battle, pid: &str, eff: &str, members: Vec<usize>) {
+    let bb = bb_of(b, "kazimierzShip", eff, "act2autochess_bond_eff_kazimierz");
+    let members = Rc::new(members);
+    install_kazimierz_core(b, pid, &bb, &members);
+    if !reached(b, pid, "kazimierzShip", nb(&bb, "power_bond_char_cnt")) { return; }
+    let iv = nb(&bb, "damage_interval");
+    let radius = nb(&bb, "range_radius");
+    let scale = nb(&bb, "damage_atk_scale");
+    let stun = nb(&bb, "stun");
+    if iv > 0.0 && scale > 0.0 {
+        let (m, bb1) = (members.clone(), bb.clone());
+        b.every(iv, Rc::new(move |bt: &mut Battle, _s| {
+            let mem: Vec<usize> = m.iter().copied().collect();
+            for u in mem {
+                if !on_field(bt, u) || bt.units[u].blocking.is_empty() { continue; }
+                let (x, y) = (bt.units[u].x, bt.units[u].y);
+                let hits = bt.foes_in_radius(x, y, radius, false);
+                if hits.is_empty() { continue; }
+                let amount = scale * atk_of(bt, u);
+                for e in hits {
+                    if !bt.units[e].alive { continue; }
+                    bt.deal_damage(Some(u), e, crate::sim::attack::DmgOpts {
+                        amount, typ: "true".into(), attack_type: Some("NORMAL".into()), apply_way: Some("NONE".into()),
+                        is_splash: true, can_dodge: Some(false), tags: vec!["bond:kazimierz".into()], ..Default::default()
+                    });
+                    if bt.units[e].alive && stun > 0.0 {
+                        bt.apply_status(e, "stun", crate::sim::status::StatusOpts { duration: Some(stun), source: Some(u), ..Default::default() });
+                    }
+                }
+            }
+            let _ = &bb1;
+        }), Owner::None, false);
+    }
+    let pure = nb(&bb, "pure_atk_scale");
+    if !(pure > 0.0) { return; }
+    let (m, bb1) = (members.clone(), bb.clone());
+    b.on("damaged", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+        let u = match c.source { Some(u) if m.contains(&u) => u, _ => return };
+        let t = match c.target { Some(t) if bt.units[t].side == Side::Enemy && bt.units[t].alive => t, _ => return };
+        let d = match &c.info { Some(d) => d.clone(), None => return };
+        {
+            let x = d.borrow();
+            if tagged(&x, "hpLoss") || x.attack_type != "NORMAL" || x.typ == "element" || tagged(&x, "bond:kazimierz") { return; }
+        }
+        if !bt.units[u].blocking.is_empty() { return; }
+        let amount = pure * atk_of(bt, u);
+        let _ = &bb1;
+        bt.deal_damage_req(None, Some(u), t, crate::sim::attack::DmgOpts {
+            amount, typ: "true".into(), attack_type: Some("ADDITION".into()), apply_way: Some("NONE".into()),
+            calculation: Some("precomputed".into()), can_dodge: Some(false), origin: Some(d.clone()),
+            tags: vec!["bond:kazimierz".into()], ..Default::default()
+        }, None);
+    }), 0.0, Owner::None, false);
 }
 /// regulation.js installKazimierz2: the 盟约 ATK stacking; 6: a member's [ex_damage] window (ex_damage_duration, default 20 s,
 /// restarted — not extended — by every new deployment and every skill cast) makes its hits carry ATK × |scale| true
@@ -1039,6 +1103,151 @@ fn spawn_operator(b: &mut Battle, pid: &str, chess_id: &str, row: i32, col: i32,
     Some(u)
 }
 
+/// core.js yanyouShare(): the 炎佑 stat share parsed from 炎's 「总和的30%」 (text only; default 0.3, clamped to (0, 10])
+fn yanyou_share(b: &Battle) -> f64 {
+    let rec = bond_record(b, "yanShip");
+    let text = rec.and_then(|r| r.get("effectDesc")).and_then(|x| x.as_str()).filter(|s| !s.is_empty())
+        .or_else(|| rec.and_then(|r| r.get("desc")).and_then(|x| x.as_str())).unwrap_or("").to_string();
+    let mut v = f64::NAN;
+    if let Some(i) = text.find("总和的") {
+        let rest = text[i + "总和的".len()..].trim_start();
+        let bytes = rest.as_bytes();
+        let (mut end, mut dot) = (0usize, false);
+        while end < bytes.len() {
+            let c = bytes[end] as char;
+            if c.is_ascii_digit() { end += 1; } else if c == '.' && !dot { dot = true; end += 1; } else { break; }
+        }
+        if end > 0 { if let Ok(x) = rest[..end].parse::<f64>() { v = x; } }
+    }
+    let share = v / 100.0;
+    if share > 0.0 && share <= 10.0 { share } else { 0.3 }
+}
+/// core.js installYan(battle, pid, bb, members) (V3_1_1's bondeffect_yan): members ATK +(base_atk + atk_per_stack·L);
+/// 6: at battle start summon a 炎佑 with 30 % of the real 炎 operators' ATK / max HP sums; 9: two 炎佑, ATK ×atk,
+/// damage taken ×(1 − damage_resistance) (the [spawn] blackboard merged when the main buff lacks power_bond_char_cnt)
+fn install_yan(b: &mut Battle, pid: &str, eff: &str, members: Vec<usize>) {
+    const KEY: &str = "act1autochess_bond_eff_yan";
+    const SPAWN: &str = "act1autochess_bond_eff_yan[spawn]";
+    let mut bb = bb_of(b, "yanShip", eff, KEY);
+    if !(nb(&bb, "power_bond_char_cnt") > 0.0) {
+        let spawn = buff_params(bond_record(b, "yanShip"), SPAWN).or_else(|| buff_params(effect_record(b, eff).as_ref(), SPAWN));
+        if let Some(sp) = spawn { for (k, v) in sp { bb.insert(k, v); } }
+    }
+    let members = Rc::new(members);
+    let (p, m, bb1) = (pid.to_string(), members.clone(), bb.clone());
+    let apply: Rc<dyn Fn(&mut Battle)> = Rc::new(move |bt: &mut Battle| {
+        let mods = direct_mods(nb(&bb1, "base_atk") + nb(&bb1, "atk_per_stack") * bond_layers(bt, &p, "yanShip"), 0.0, 0.0);
+        for &u in m.iter() { passive_buff(bt, u, "bond:yan", mods.clone()); }
+    });
+    apply(b);
+    on_layers(b, pid, "yanShip", apply);
+    if !reached(b, pid, "yanShip", nb(&bb, "power_bond_char_cnt")) { return; }
+    let ex = reached(b, pid, "yanShip", nb(&bb, "ex_bond_char_cnt"));
+    let (p2, bb2) = (pid.to_string(), bb.clone());
+    b.on("battleStart", Rc::new(move |bt: &mut Battle, _c: &mut Ctx| {
+        let (mut atk, mut hp) = (0.0, 0.0);
+        for &u in bt.ally_units.iter() {
+            if bt.units[u].kind != Kind::Op || bt.units[u].owner_id.as_deref() != Some(p2.as_str()) || !on_field(bt, u) { continue; }
+            // PRTS: the sums count real 炎 operators only (unitBonds: the def's bonds + item-granted ones, no 调和)
+            if !unit_bonds(bt, u).iter().any(|x| x == "yanShip") { continue; }
+            let s = bt.units[u].s().clone();
+            atk += if s.atk.is_finite() { s.atk } else { 0.0 };
+            hp += if s.max_hp.is_finite() { s.max_hp } else { 0.0 };
+        }
+        if !(hp > 0.0) { return; }
+        let share = yanyou_share(bt);
+        let count = if ex { 2.0 } else { 1.0 };
+        let atk_mul = if ex { super::kits::num(bb2.get("atk"), 1.0) } else { 1.0 };
+        let dmg_taken = if ex { crate::jsmath::max(0.0, 1.0 - nb(&bb2, "damage_resistance")) } else { 1.0 };
+        let out = super::tokens::spawn_yanyou(bt, &p2, atk * share, hp * share, atk_mul, dmg_taken, count);
+        for y in out { bt.units[y].mem.insert("bondYan".into(), true.into()); }
+    }), 0.0, Owner::None, true);
+}
+/// core.js installSargon syncAtk(u): each live 'bond:sargon' stack adds ATK +base_atk (directMods) through bond:sargon:atk
+fn sargon_sync_atk(bt: &mut Battle, u: usize, atk_stacks: bool, per_atk: f64) {
+    if !atk_stacks { return; }
+    let n = bt.units[u].buffs.iter().filter(|b| b.borrow().key == "bond:sargon").count() as f64;
+    if n > 0.0 && bt.units[u].alive {
+        let mut bs = BuffSpec::new("bond:sargon:atk"); bs.mods = Some(direct_mods(per_atk * n, 0.0, 0.0));
+        bs.persist = true; bs.allow_dead = true; bs.refresh = Some(Refresh::Replace);
+        bt.add_buff(u, bs);
+    } else if bt.units[u].find_buff("bond:sargon:atk").is_some() { bt.remove_buff_key(u, "bond:sargon:atk"); }
+}
+/// core.js installSargon(battle, pid, bb, members) (V3_1_1's bondeffect_sargon): a member's skill start gives every
+/// on-field member an independent 'bond:sargon' stack (ASPD + base_attack_speed, base_time + time_per_stack·L s, ≤
+/// max_buff_stack_cnt); 6: each stack also ATK +base_atk. The band_narant share path is absent from V3_1_1's data.
+fn install_sargon(b: &mut Battle, pid: &str, eff: &str, members: Vec<usize>) {
+    const SHARE: &str = "act2autochess_bond_eff_sargon[share]";
+    let bb = bb_of(b, "sargonShip", eff, "act1autochess_bond_eff_sargon");
+    let cur_eff = bond_record(b, "sargonShip").and_then(|r| r.get("effectId")).and_then(|x| x.as_str()).map(|s| s.to_string());
+    let share = buff_params(bond_record(b, "sargonShip"), SHARE)
+        .or_else(|| cur_eff.as_deref().and_then(|e| effect_record(b, e)).and_then(|rec| buff_params(Some(&rec), SHARE)));
+    let band = b.players.iter().find(|p| p.player_id == pid).and_then(|p| p.band_id.clone());
+    let narant = share.is_some() && band.as_ref().map(|bd| share.as_ref().and_then(|s| s.get("valid_in_band")).and_then(|x| x.as_str()) == Some(bd.as_str())).unwrap_or(false);
+    let main_bb = if narant { share.clone().unwrap_or_default() } else { bb.clone() };
+    let six_need = main_bb.get("power_bond_char_cnt").filter(|x| x.is_number()).and_then(|x| x.as_f64()).unwrap_or(6.0);
+    let six = reached(b, pid, "sargonShip", six_need);
+    let invalid = bb.get("invalid_in_band").and_then(|x| x.as_str()).map(|v| band.as_deref() == Some(v)).unwrap_or(false);
+    let atk_stacks = six && !narant && !invalid;
+    let max_stacks = crate::jsmath::max(1.0, super::kits::num(main_bb.get("max_buff_stack_cnt"), 25.0).floor());
+    let per_atk = nb(&bb, "base_atk");
+    let members = Rc::new(members);
+    let (p, m, main1) = (pid.to_string(), members.clone(), main_bb.clone());
+    b.on("skillStart", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+        let u = match c.unit { Some(u) if m.contains(&u) => u, _ => return };
+        let _ = u;
+        let l = bond_layers(bt, &p, "sargonShip");
+        let dur = nb(&main1, "base_time") + nb(&main1, "time_per_stack") * l;
+        if dur > 0.0 {
+            let aspd = nb(&main1, "base_attack_speed");
+            let mem: Vec<usize> = m.iter().copied().collect();
+            for mm in mem {
+                if !on_field(bt, mm) { continue; }
+                let mut bs = BuffSpec::new("bond:sargon"); bs.duration = Some(dur); bs.refresh = Some(Refresh::Independent); bs.max_stacks = Some(max_stacks);
+                bs.mods = Some(vec![("aspd".into(), aspd)]);
+                let onf: BuffFn = Rc::new(move |bt2: &mut Battle, u2: UId, _bf: &BuffRef, _dt: f64| { sargon_sync_atk(bt2, u2 as usize, atk_stacks, per_atk); });
+                bs.on_expire = Some(onf.clone()); bs.on_remove = Some(onf);
+                bt.add_buff(mm, bs);
+                sargon_sync_atk(bt, mm, atk_stacks, per_atk);
+            }
+        }
+        // narant && six: lendAround(battle, unit, share, L) — items.lendItemEffects is not ported and the share
+        // blackboard is absent in V3_1_1 data, so this branch is unreachable here.
+    }), 0.0, Owner::None, false);
+}
+/// core.js installLaterano(battle, pid, bb, members) (bondeffect_laterano): a member's ammo skill start has its
+/// ammo raised to floor(ammo × (1 + base_ammo_percent + ammo_percent_per_stack·L)) (priority −10, after kit changes);
+/// 6: each ammo used by a member gives all members ATK +atk_per_consume (≤ max_atk_for_consume)
+fn install_laterano(b: &mut Battle, pid: &str, eff: &str, members: Vec<usize>) {
+    let bb = bb_of(b, "lateranoShip", eff, "act1autochess_bond_eff_laterano");
+    let members = Rc::new(members);
+    { let (p, m, bb1) = (pid.to_string(), members.clone(), bb.clone());
+      b.on("skillStart", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+        let u = match c.unit { Some(u) if m.contains(&u) => u, _ => return };
+        let (kind, left) = match bt.units[u].skill.as_ref() { Some(s) => (s.kind.clone(), s.ammo_left), None => return };
+        if kind != "ammo" || !(left > 0.0) { return; }
+        let mul = 1.0 + nb(&bb1, "base_ammo_percent") + nb(&bb1, "ammo_percent_per_stack") * bond_layers(bt, &p, "lateranoShip");
+        let n = (left * mul + 1e-9).floor();
+        if n.is_finite() && n > left { if let Some(s) = bt.units[u].skill.as_mut() { s.ammo_left = n; } }
+      }), -10.0, Owner::None, false); }
+    if !reached(b, pid, "lateranoShip", nb(&bb, "power_bond_char_cnt")) { return; }
+    let per = nb(&bb, "atk_per_consume");
+    if !(per > 0.0) { return; }
+    let cap = bb.get("max_atk_for_consume").filter(|x| x.is_number()).and_then(|x| x.as_f64()).unwrap_or(f64::INFINITY);
+    let used = Rc::new(std::cell::Cell::new(0.0f64));
+    let bonus = Rc::new(std::cell::Cell::new(0.0f64));
+    let (m, ucell, bcell) = (members.clone(), used.clone(), bonus.clone());
+    b.on("ammoUsed", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+        let u = match c.unit { Some(u) if m.contains(&u) => u, _ => return };
+        let _ = u;
+        if bcell.get() >= cap { return; }
+        ucell.set(ucell.get() + 1.0);
+        let b2 = crate::jsmath::min(cap, ucell.get() * per);
+        bcell.set(b2);
+        for &mm in m.iter() { passive_buff(bt, mm, "bond:laterano:ammo", direct_mods(b2, 0.0, 0.0)); }
+    }), 0.0, Owner::None, false);
+}
+
 // ---- 阿戈尔 (core.js installEgir / devour)
 /// core.js egirStart(battle): devour passes still to run, the depth of the one resolving, the 5-tier revive batches
 #[derive(Default)]
@@ -1152,6 +1361,10 @@ fn devour(b: &mut Battle, pid: &str, bb: &serde_json::Map<String, Value>, member
 /// knock-out of up to max_free_respawn_cnt members redeploys them at once (the devour's knock-outs by board position once
 /// every pass is over)
 fn install_egir(b: &mut Battle, pid: &str, bb: serde_json::Map<String, Value>, members: Vec<usize>) {
+    install_egir_core(b, pid, bb, members, true);
+}
+/// core.js installEgir with opts.respawn (false for regulation.js installEgir2: no free redeploys)
+fn install_egir_core(b: &mut Battle, pid: &str, bb: serde_json::Map<String, Value>, members: Vec<usize>, respawn: bool) {
     let members = Rc::new(members);
     let apply: Rc<dyn Fn(&mut Battle)> = { let (p, m, bb) = (pid.to_string(), members.clone(), bb.clone()); Rc::new(move |bt: &mut Battle| {
         let mods = direct_mods(0.0, 0.0, nb(&bb, "base_max_hp") + nb(&bb, "max_hp_per_stack") * bond_layers(bt, &p, "egirShip"));
@@ -1159,7 +1372,7 @@ fn install_egir(b: &mut Battle, pid: &str, bb: serde_json::Map<String, Value>, m
     }) };
     apply(b);
     on_layers(b, pid, "egirShip", apply);
-    let max = if reached(b, pid, "egirShip", nb(&bb, "power_bond_char_cnt")) { crate::jsmath::max(0.0, nb(&bb, "max_free_respawn_cnt").floor()) } else { 0.0 };
+    let max = if respawn && reached(b, pid, "egirShip", nb(&bb, "power_bond_char_cnt")) { crate::jsmath::max(0.0, nb(&bb, "max_free_respawn_cnt").floor()) } else { 0.0 };
     let start = egir_start(b);
     start.passes.set(start.passes.get() + 1);
     { let (s, p, bb, m) = (start.clone(), pid.to_string(), bb.clone(), members.clone());
@@ -1200,6 +1413,36 @@ fn install_egir(b: &mut Battle, pid: &str, bb: serde_json::Map<String, Value>, m
         if revives.get() >= max || bt.units[u].alive || bt.units[u].removed { return; }
         revive(bt, u);
     }), 11.0, Owner::None, false);
+}
+
+/// regulation.js copyEgirDevour(battle, spawned, dead): the dead member's 吞噬 gains (atkFinal / blockCnt / hpFlat) copied
+/// to whoever was switched in by egir_2
+fn copy_egir_devour(b: &mut Battle, spawned: usize, dead: usize) {
+    let mods = match b.units[dead].find_buff("bond:egir:devour") { Some(bf) => bf.borrow().mods.clone(), None => None };
+    let mods = match mods { Some(m) => m, None => return };
+    let get = |k: &str| mods.iter().find(|x| x.0 == k).map(|x| x.1).filter(|v| v.is_finite()).unwrap_or(0.0);
+    let mut next: Mods = vec![];
+    if get("atkFinal") > 0.0 { next.push(("atkFinal".into(), get("atkFinal"))); }
+    if get("blockCnt") > 0.0 { next.push(("blockCnt".into(), get("blockCnt"))); }
+    if get("hpFlat") > 0.0 { next.push(("hpFlat".into(), get("hpFlat"))); }
+    if !next.is_empty() { passive_buff(b, spawned, "bond:egir:devour", next); }
+}
+/// regulation.js installEgir2(battle, pid, effectId, members): the base installEgir without free redeploys; 6: up to
+/// switch_cnt_max knocked-out members are replaced from the bench (egir2 counter), the 吞噬 gains copied to the newcomer
+fn install_egir2(b: &mut Battle, pid: &str, eff: &str, members: Vec<usize>) {
+    let bb = bb_of(b, "egirShip", eff, "act3autochess_bond_eff_egir");
+    let members = Rc::new(members);
+    install_egir_core(b, pid, bb.clone(), (*members).clone(), false);
+    if !reached(b, pid, "egirShip", nb(&bb, "power_bond_char_cnt")) { return; }
+    let cap = crate::jsmath::max(0.0, nb(&bb, "switch_cnt_max").floor());
+    if !(cap > 0.0) { return; }
+    let m = members.clone();
+    b.on("death", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+        let u = match c.unit { Some(u) => u, None => return };
+        if c.reason.as_deref() != Some("killed") || revived_by(c) || !m.contains(&u) || bt.units[u].kind != Kind::Op || bt.units[u].alive || bt.units[u].removed { return; }
+        let on_sw = |bt2: &mut Battle, spawned: usize, dead: usize| copy_egir_devour(bt2, spawned, dead);
+        hand_switch(bt, u, "egirShip", false, cap, Some("egir2"), Some(&on_sw as &dyn Fn(&mut Battle, usize, usize)));
+    }), 0.0, Owner::None, false);
 }
 
 /// regulation.js installIberia: a member's (or its token's) non-rider hit on an enemy (0.2 s per member and enemy) adds a DoT
@@ -2116,4 +2359,41 @@ fn install_victoria(b: &mut Battle, pid: &str, bb: serde_json::Map<String, Value
         if bb.get("power_atk").map(|x| x.is_null()).unwrap_or(true) { for id in &ids { add += if id.ends_with("_b") { golden } else { normal }; } }
         if add > 0.0 { passive_buff(b, u, "bond:victoria:atk", direct_mods(add, 0.0, 0.0)); }
     }
+}
+
+/// regulation.js installVictoria2(battle, pid, effectId, members) (V3_1_1's bondeffect_victoria_2): members carrying
+/// equipment deal ×(base_damage_scale + damage_scale_per_stack·L); 6: a member's skill start lends its equipment to the
+/// 8 surrounding operators for a duration (items.lendItemEffects is not ported — that call is skipped)
+fn install_victoria2(b: &mut Battle, pid: &str, eff: &str, members: Vec<usize>) {
+    let bb = bb_of(b, "victoriaShip", eff, "act3autochess_bond_eff_victoria");
+    let members = Rc::new(members);
+    let (base, per) = (super::kits::num(bb.get("base_damage_scale"), 1.0), super::kits::num(bb.get("damage_scale_per_stack"), 0.0));
+    let (p1, m1) = (pid.to_string(), members.clone());
+    let apply: Rc<dyn Fn(&mut Battle)> = Rc::new(move |bt: &mut Battle| {
+        let mul = base + per * bond_layers(bt, &p1, "victoriaShip");
+        for &u in m1.iter() { if !bt.units[u].items.is_empty() { passive_buff(bt, u, "bond:victoria", vec![("dmgDealtMul".into(), mul)]); } }
+    });
+    apply(b);
+    on_layers(b, pid, "victoriaShip", apply);
+    if !reached(b, pid, "victoriaShip", nb(&bb, "power_bond_char_cnt")) { return; }
+    let (p2, m2, bb2) = (pid.to_string(), members.clone(), bb.clone());
+    b.on("skillStart", Rc::new(move |bt: &mut Battle, c: &mut Ctx| {
+        let u = match c.unit { Some(u) if m2.contains(&u) && !bt.units[u].items.is_empty() => u, _ => return };
+        let l = bond_layers(bt, &p2, "victoriaShip");
+        let duration = scaled(&bb2, "share_equip_duration_base", "share_equip_duration_per_stack", l, "share_equip_duration_max");
+        if !(duration > 0.0) { return; }
+        // JS: for (const a of S.alliesAround(battle, unit, S.N8)) if (S.isOp(a)) lendItemEffects(battle, unit, a, { duration });
+        // items.lendItemEffects is not ported yet: keep the neighbour scan documented but skip the lend.
+        let (r0, c0) = (bt.units[u].tile_r, bt.units[u].tile_c);
+        let dir = bt.units[u].dir;
+        let owner = bt.units[u].owner_id.clone();
+        for &(dr, dc) in N8.iter() {
+            let (rr, cc) = crate::game::rotate_offset(dr, dc, dir);
+            let (rr, cc) = (r0 + rr, c0 + cc);
+            if rr < 0 || rr >= crate::sim::ROWS || cc < 0 || cc >= crate::sim::COLS { continue; }
+            if let Some(a) = bt.unit_at(rr, cc) {
+                if bt.units[a].kind == Kind::Op && bt.units[a].owner_id == owner { let _ = (a, duration); }
+            }
+        }
+    }), 0.0, Owner::None, false);
 }
