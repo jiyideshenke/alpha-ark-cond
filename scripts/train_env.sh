@@ -1,8 +1,10 @@
 #!/bin/bash
-# Source from an sbatch job after loading DTK/MPI modules and LD_LIBRARY_PATH.
-cd "$HOME/alpha-ark"
+# Source from a batch job (after loading the toolchain modules), or from scripts/acceptance.sh: the engine path and the
+# rule switches that training and evaluation share. Works from any directory.
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT"
 source ./env.sh
-export ECON_SH_ENV=$HOME/alpha-ark/engine/target/release/sh_env
+export ECON_SH_ENV=$ROOT/engine/target/release/sh_env
 export SH_MAP_FEAT=1 SH_BOSSES=1
 # PPO needs candidate features; SH_LITE=1 deliberately leaves cd.f16 empty.
 export SH_LITE=0

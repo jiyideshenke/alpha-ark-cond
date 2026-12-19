@@ -2,10 +2,15 @@
 target/
 # the upstream remake: fetched and patched by scripts/fetch_upstream.sh, not committed
 third_party/
-# model weights (downloaded separately into models/)
-models/
+# model weights: kl05-final and the placement generator it runs with are in the repository; anything else downloaded
+# into models/ (the upstream baseline: scripts/get_models.sh) stays local
+models/*
+!models/kl05-final/
+!models/placement-v0.1.0.genrs
 *.pt
+!models/kl05-final/*.pt
 *.genrs
+!models/placement-v0.1.0.genrs
 # run outputs (formal_test.sh writes runs/formal/<tag>/ by default; training runs write training/econ/runs/)
 runs/
 training/econ/runs/

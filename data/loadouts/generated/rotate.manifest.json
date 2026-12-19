@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "tag": "rotate",
+  "version": "act3autochess@V3_1_1",
+  "potential": 1,
+  "skillPolicy": {
+    "all_s1": "index 0",
+    "all_s2": "index 1",
+    "all_s3": "index 2",
+    "rotate": "cycle indices over sorted chess IDs",
+    "clamp": "min(index, skills.length - 1)",
+    "modules": "unchanged from default"
+  },
+  "defaultLoadout": {
+    "path": "training/econ/versions/v3_1_1/loadout.json",
+    "sha256": "85fc8f6ee84d448b9dcba90e65969e95b492e559ad9513d7531fbe0bc07be944",
+    "bytes": 756
+  },
+  "chessData": {
+    "path": "data/stronghold-protocol/act3autochess-v3_1_1/chess.json",
+    "sha256": "f776c37b16ee541e15f9ea45d10d0101d014e246e00ebf7e0500e516ccafd466",
+    "bytes": 2167769,
+    "chessCount": 312,
+    "tokenCount": 34
+  },
+  "tokenData": {
+    "path": "data/stronghold-protocol/act3autochess-v3_1_1/tokens.json",
+    "sha256": "35c2d6e36c5b5dd98a755e99db10ed84db21a292eac29da7cce04c8aeee035fa",
+    "bytes": 256866,
+    "tokenCount": 34
+  },
+  "loadout": {
+    "path": "data/loadouts/rotate.json",
+    "sha256": "11030ee2128dc82e097dd83501f4c19ca83c6c9e894b47922f050618fbed35ea",
+    "bytes": 986,
+    "chessCount": 12,
+    "skills": {
+      "chess_char_3_04_a": {
+        "skill": 0,
+        "skillCount": 2,
+        "module": "uniequip_002_highmo"
+      },
+      "chess_char_4_01_a": {
+        "skill": 1,
+        "skillCount": 3,
+        "module": "uniequip_004_ebnhlz"
+      },
+      "chess_char_4_11_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_mizuki"
+      },
+      "chess_char_4_18_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_heyak"
+      },
+      "chess_char_4_23_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_qiubai"
+      },
+      "chess_char_5_02_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_headb2"
+      },
+      "chess_char_5_08_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_svash2"
+      },
+      "chess_char_5_17_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_demkni"
+      },
+      "chess_char_5_20_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_monstr"
+      },
+      "chess_char_6_06_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_whitw2"
+      },
+      "chess_char_6_12_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_cetsyr"
+      },
+      "chess_char_6_20_a": {
+        "skill": 2,
+        "skillCount": 3,
+        "module": "uniequip_002_pallas"
+      }
+    }
+  },
+  "artifacts": {
+    "tables": {
+      "path": "data/loadouts/generated/rotate.tables.json",
+      "sha256": "3519c538aa5b823b19eb7efb67ebaa4f23d5328844a595a7d32352dbc1edf062",
+      "bytes": 75893,
+      "chessCount": 312,
+      "tokenCount": 34
+    },
+    "simdata": {
+      "path": "data/loadouts/generated/rotate.simdata.json",
+      "sha256": "cff636341a9dd857c9bbda0bd206f8a4b8975b7e8d7e20a3dceb314a11dd25b2",
+      "bytes": 10154503,
+      "chessCount": 624,
+      "tokenCount": 96
+    }
+  },
+  "validation": {
+    "ok": true,
+    "tag": "rotate",
+    "loadoutSha": "11030ee2128dc82e097dd83501f4c19ca83c6c9e894b47922f050618fbed35ea",
+    "tables": {
+      "chessCount": 312,
+      "tokenCount": 34
+    },
+    "simdata": {
+      "chessCount": 624,
+      "tokenCount": 96
+    }
+  }
+}

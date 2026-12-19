@@ -1,231 +1,218 @@
-# AlphaArk · 卫戍协议 AI
+# AlphaArk 通用条件模型 · 卫戍协议 AI
 
-《明日方舟》季节性玩法「卫戍协议：盟约」的强化学习 AI，基于同人复刻版
-[Stronghold-Protocol](https://github.com/sganggs/Stronghold-Protocol)。仓库包含两部分：
-
-1. **游戏引擎**（`engine/`）：用 Rust 重写的复刻版规则与战斗模拟，用于训练时快速生成对局。
-2. **训练代码与结果**（`training/`、`docs/`、Releases）：注意力经济模型（PPO）、站位生成器、正式测试流程，以及训练好的模型。
+《明日方舟》季节性玩法「卫戍协议：盟约」的强化学习 AI，是 [AlphaArk](https://github.com/Archettto/alpha-ark) 的分支。
+上游的模型只会打「复奏」一个策略，技能是写死的；这里的模型 **`kl05-final` 用一个网络适配 60 个策略 × 5 套技能/模组 loadout × 10 个核心盟约组**
+（3000 个条件）。克隆这个仓库就有了运行它需要的全部东西：引擎源码、游戏数据、loadout 及其生成的数据、权重和站位生成器。
 
 > [!IMPORTANT]
 > - 本项目是**非官方同人作品**，与上海鹰角网络科技有限公司（Hypergryph）、Yostar 及其关联方**没有任何关系**，未获其授权或认可。
 > - 《明日方舟》及「卫戍协议」相关的名称、角色、文本与数据，版权归原权利人所有，**不适用**本仓库的任何开源许可证。
-> - 仅供学习交流与个人非商业使用，**严禁任何形式的盈利**。
+> - 代码 GPL-3.0-or-later；模型权重和报告 CC BY-NC 4.0（署名、**非商用**）。
 > - 权利人如认为本项目侵犯其权益，请通过 Issue 联系，我们会立即删除相关内容。完整条款见 [NOTICE.md](NOTICE.md)。
 
-English summary: [below](#english).
+## 鸣谢
 
-## 目录结构
+特别感谢上游开源项目 **[AlphaArk](https://github.com/Archettto/alpha-ark)**！本仓库的引擎、网络结构、训练流程和基线模型都来自它，
+`kl05-final` 是在它的 `econ-v0.3.0` 上续训得到的。衷心感谢作者 [Archettto](https://github.com/Archettto) 和参与开发、维护的贡献者
+（[lucy1405](https://github.com/lucy1405)）。
 
-| 目录 | 内容 |
-|---|---|
-| `engine/` | Rust 引擎，主程序 `sh_env`。移植了复刻版的经济规则（休整期、商店、盟约、装备、选择自编）和战斗模拟（`server/sim`），并内置站位生成器和注意力网络的 CPU 推理；也可以把推理交给 GPU 服务。开发时的名字是 stronghold-rs。 |
-| `training/` | 训练与评估。`econ/full/attn/` 是注意力经济模型与 PPO 训练；`train/gen/` 是站位生成器（先模仿学习，再用真实战斗做强化学习）；`econ/full/formal/` 是正式测试；`econ/full/*.mjs` 是 JS 参考环境；`demo/` 是网页复刻版上的评估（AI 作为玩家直接在上游复刻版里对局）。开发时的名字是 stronghold-rl，代码注释里出现这两个名字时分别指 `engine/` 和 `training/`。 |
-| `data/` | 生成好的运行数据（战斗模拟数据、装备配置、自选池），以及对上游复刻版的补丁和固定版本（`upstream.env`）。 |
-| `scripts/` | `fetch_upstream.sh`：把上游复刻版拉到 `third_party/` 并打补丁；`--dev` 拉取不打补丁的上游 dev 分支，供网页复刻版上的评估使用。 |
-| `env.sh` | 训练和评估用的对局设置（真实战斗、实机敌人增益、自选只开放 5 阶等）。 |
+AlphaArk 构建在同人复刻版 **[Stronghold-Protocol](https://github.com/sganggs/Stronghold-Protocol)** 之上：卫戍协议的规则、数据格式和战斗模拟都来自这个项目。
+感谢 [sganggs](https://github.com/sganggs) 和所有贡献者（ForkKILLET、Flotiarenor、Siornya、Xinglan233、IceCodeNew、zasx77771、kanomahoro1224、isomerpoi 等）。
 
-## 引擎
+最早的 JS 经济环境和观测编码来自 **[GarrisonFarm](https://github.com/UnknownGlyph/GarrisonFarm)**（[UnknownGlyph](https://github.com/UnknownGlyph)）。
 
-- **用途**：PPO 每轮要打 1 万局完整对局（15 回合、真实战斗、站位生成器排兵、隐藏核心六个分支），JS 复刻版太慢，所以把对局逻辑和战斗模拟移植成 Rust。
-- **速度**：一组正式测试（1000 局，每局到隐藏核心回合时再分出 5 个分支打完）用 10 个线程约 150 秒，用 120 个线程约 25 秒。
-- **一致性**：经济规则与 JS 参考环境逐步对照（`engine/tools/` 里的对照工具）；同一个种子、同一个网络，结果逐局可复现，Linux 与 macOS 上的正式测试结果完全相同。
-- **难度**：`SH_ENEMY_BUFFS` 按实机「规程 20」每回合的敌人增益设置敌人属性（`training/econ/full/enemy_buffs_single20.json`），复刻版原表在第 13 回合的敌人血量只有实机的约 39%。
-
-## 与复刻版的差异
-
-### 对复刻版的修改
-
-这些改动以补丁形式放在 `data/sp-code.patch` 和 `data/sp-data.patch`，由 `scripts/fetch_upstream.sh` 打到上游的固定版本上。
-
-**战斗 bug 修复**
-
-- **空弦 S2「箭矢·追猎」**：箭矢伤害按释放技能时缓存的攻击力结算（PRTS 备注：弹射弹道始终采用缓存攻击力），不再吃"空中"的 ×1.1，也不再触发伤害来源计算。
-
-**新增内容**
-
-- **规程·序列Ⅰ 12-02 调整**（`act3autochess@V3_1_1`）：数据取自官方数据表，加上版本注册、新干员镜匠和截云的技能、诗怀雅 S2，以及若干数据细节（如乌萨斯突击者队长的阻挡）。
-- **狂躁元素损伤**（镜匠需要）：按 PRTS 记载的官方数值实现。
-- **莫菲丝的自选技能组**：特质、两个天赋、三个技能和召唤物。
-- **回归测试**：V3_1_1 的 256 个场景，包括 14 局机器人对局。
-- **实机敌人强度开关**（`SH_ENEMY_BUFFS`）：复刻版服务器也支持同一个开关，用来和引擎逐局对照。
-- **装备栏开关**（`SH_ITEM_ROW`）：同上，复刻版服务器也支持，规则见下表。
-
-### 引擎里修正的复刻版 bug
-
-下面这些是上游（dev 分支 8772b8fc）还没有修复的问题，只在引擎里按游戏数据和技能说明修正，每项都有开关（见下一节的表），关掉就和复刻版一致。
-
-**战斗**（`SH_REAL_FIXES`，都在首领战）
-
-- **鳍（隐藏核心）的雷暴天气**：每 30 秒打我方单位最密集的 3×3 范围（法术伤害 + 神经损伤）。复刻版只打同一格上站着至少两个单位的地方，实际几乎打不到干员。
-- **鳍（隐藏核心）的链式攻击**：每多跳一次，伤害再 ×0.75，和复刻版里其他敌人的链式攻击一样。复刻版每一跳都不衰减。
-- **鳍（隐藏核心）的充能**：只在连续攻击同一个目标时叠层，换目标从 1 层重新开始。复刻版按目标分别记层，从不清零。
-- **矩兽**：【非命】让自身占用的阻挡数增加（最终攻势 2 → 3），复刻版反而把它设成 1；【明力】的减伤只作用于物理和法术伤害，复刻版连真实伤害也减。
-- **刺胄之弹**：爆炸后在 3×3 范围留下持续 10 秒的区域，每秒对区域里的单位造成物理伤害并晕眩。复刻版只对爆炸瞬间站在范围里的单位生效一次。
-
-**经济**（`SH_LIVE_LAYERS`，逐步重放 22 局实机对局的 3074 个休整期操作和 269 次休整期结束时发现）
-
-- **维娜·维多利亚**：按场上【维多利亚】干员的不同阶数计数，再给【维多利亚】【奇迹】各加层。复刻版让每个盟约按自己成员的阶数计数（【奇迹】把复奏、云迹也算进去）。
-- **休整期结束时的特质顺序**：按游戏里的棋子顺序结算（先整备区，再从最下面一行起逐行从左到右），夏栎、星源「层数最多的盟约」平局时取这个顺序里先遇到的盟约。复刻版先结算棋盘（从最上面一行起）再结算整备区，平局取盟约编号小的。
-
-### 训练环境与复刻版默认规则的不同
-
-下面每一项都有开关，关掉就和复刻版一致。正式测试（`formal_test.sh`）默认全部打开，训练时也全部打开。
-
-| 开关 | 内容 |
-|---|---|
-| `SH_ENEMY_BUFFS` | **实机敌人强度**：按实机每回合下发的增益计算敌人属性，系数见下表。复刻版「规程 20」的原表弱得多。 |
-| `ECON_OFFER_WAIT` | 整备区满时，奖励三选一不再直接丢掉，而是保留到休整期结束，等腾出位置再领，和游戏一致。 |
-| `SH_OFFER_LOCK` | 奖励三选一等待领取时，商店栏锁定（不能购买、刷新、升级、冻结），和游戏一致。 |
-| `ECON_NO_ITEM_SELL` | 去掉经济环境里"卖装备"这个游戏里没有的操作。 |
-| `SH_ITEM_ROW` | 装备只能从整备区和 5 格装备栏装上；排在装备栏之外的装备要等装备栏腾出位置，和游戏一致。 |
-| `SH_NO_AUTOSELL` | 整备区满时，休整期结束不再自动卖掉最弱的一张（原来的训练环境沿用复刻版机器人的做法），和游戏一致。 |
-| `ECON_DIY_TIERS` | 选择自编只开放 5 阶。 |
-| `SH_COCOON_FIX`、`SH_DEV_FIXES=all` | 跟进上游 dev 分支已经修复的问题：茧的闪避只在血量第一次跌破 75% / 50% / 25% 时各触发一次（上游 #1094；原来跌破 75% 后闪避一直不结束），以及另外 28 项修正（敌人技能、盟约、装备、自选干员、商店冻结等，`engine/src/devfix.rs` 逐项列出上游提交）。移动速度仍按第 3 回合起 ×1.3。 |
-| `SH_REAL_FIXES=all` | 上一节的五项战斗修正；另外，实机敌人强度下首领战中途召唤的单位（刺胄之弹、余音等）按自己的排除名单计算增益，和波次里的敌人一样。 |
-| `SH_LIVE_LAYERS=all` | 上一节的两项经济修正。 |
-
-### 敌人属性系数（规程 20，单人）
-
-实机每回合给敌人叠加的增益是固定的（对照 134 个实机回合，全部一致）；同一回合的增益相乘。表中是普通敌人的血量和攻击倍数：
-
-| 回合 | 这一回合新增的增益 | 实机：血量 / 攻击 | 复刻版原表：血量 / 攻击 |
-|---|---|---|---|
-| 1 | 攻坚装备XIV（攻 +10%，血 +20%） | ×1.20 / ×1.10 | ×1.20 / ×1.11 |
-| 2 | 攻坚装备XIV | ×1.44 / ×1.21 | ×1.44 / ×1.23 |
-| 3 | — | ×1.44 / ×1.21 | ×1.44 / ×1.23 |
-| 4 | 攻坚装备XIV | ×1.73 / ×1.33 | ×1.44 / ×1.23 |
-| 5 | 补给线VI（血 +20%） | ×2.07 / ×1.33 | ×1.44 / ×1.23 |
-| 6 | 攻坚装备XIV | ×2.49 / ×1.46 | ×1.73 / ×1.37 |
-| 7 | 攻坚装备XXV（血 +20%） | ×2.99 / ×1.46 | ×1.73 / ×1.37 |
-| 8 | — | ×2.99 / ×1.46 | ×1.73 / ×1.37 |
-| 9 | 攻坚装备XXXVII（血 +25%） | ×3.73 / ×1.46 | ×1.73 / ×1.37 |
-| 10 | 攻坚装备LIX（攻 +10%，血 +25%） | ×4.67 / ×1.61 | ×2.07 / ×1.52 |
-| 11 | 攻坚装备XIV | ×5.60 / ×1.77 | ×2.49 / ×1.69 |
-| 12 | 补给线VI | ×6.72 / ×1.77 | ×2.49 / ×1.69 |
-| 13 | 攻坚装备XLVIII（攻 +10%，血 +15%） | ×7.73 / ×1.95 | ×2.99 / ×1.87 |
-| 14 突袭 | 攻坚装备XLVIII | ×8.89 / ×2.14 | ×3.58 / ×2.08 |
-| 15 隐藏核心 | 补给线（血 +8%） | ×9.60 / ×2.14 | ×3.58 / ×2.08 |
-
-- 每个增益有自己的排除名单：攻坚装备不作用于 5 个事件敌人；补给线、攻坚装备XXXVII 和攻坚装备LIX 的血量部分除了这 5 个，还不作用于 16 个器物类目标。
-- 移动速度两边相同（第 3 回合起 ×1.3）。
-- 用实机系数重放 99 个实机回合，损失的总生命值是 88，实机是 86；用复刻版原表只有 31。
-- 增益列表在 `training/econ/full/enemy_buffs_single20.json`，数值取自游戏数据里的效果定义。
-
-### 一致性
-
-把规则和战斗移植到 Rust 时，与 JS 参考实现逐步对照，除上面的修复外没有发现复刻版本身的错误；对照用的对局两边逐局一致。
-
-## 模型输入与训练用开关
-
-**经济模型的输入**（只加输入，不改规则）
-
-| 开关 | 内容 |
-|---|---|
-| `SH_MAP_FEAT` | **地图输入**：当前地图；下一场战斗场地的可部署格上各种特殊地块（泥沼、活性源石、草丛、加速地板、鼓风机气流等）的数量；每个上场干员脚下的地块，以及气流对它当前朝向的攻击力影响。**v0.3.0 必须打开**（`SH_MAP_FEAT=1`），v0.2.0 及更早的模型必须关掉。`formal_test.sh` 默认不开。 |
-| `ECON_OFFER_FEAT`、`ECON_MERGE_FEAT` | 等待领取的奖励里有什么；拟态物质能让哪个干员合成。`formal_test.sh` 默认打开；v0.2.0 训练时还没有这些输入，用它时要关掉（`=0`），或者先用 `training/econ/full/attn/zero_inputs.py` 把这几列的权重清零。 |
-
-**只在训练时用**（评估和正式测试都不用，`ECON_TRAIN_ONLY` 在评估时去掉它们）
-
-- `SH_HC_BRANCH=random:2`：打到隐藏核心回合时，除了本局的隐藏核心再随机打一个，奖励取两者的平均（正式测试 6 个都打）。
-- `SH_STAGE_W`、`SH_ETYPE_W`：难图和难对付的敌人类型出现得更多（训练用 `m09:5,m12:5,m04:2` 和 `REBORN:3,FLY:2,TIMES:2,INVISIBLE:1.5`）。
-- `SH_ITEM_W`：拟态物质出现得更多（×3），让模型学会用它。
-
-**分析用**：`SH_EQUIP_BAN` 禁止把指定的装备装到指定的干员上，用来检查模型的装备习惯；`SH_REAL_TRACE` 记录 `SH_REAL_FIXES` 各项的触发情况。
-
-**站位生成器**：仓库里新增了站位生成器和打分器的地块类型输入（`training/train/terrain.py`）、隐藏核心回合按「打过 + 速度」打分（`SCORER_HC_OBJ=kill`）以及生成器与打分器的循环训练（`training/train/gen/gen_critic.py`、`scorer_data.py`），详见 `training/train/gen/README.md`。v0.3.0 仍然使用 placement-v0.1.0。
-
-## 结果
-
-模型 v0.3.0（见 Releases）：经济模型（训练到 T5 结束）加站位生成器 placement-v0.1.0。测试条件是单人难度 20（规程 20），实机敌人强度，上面的规则开关全部打开（`formal_test.sh` 的默认）加 `SH_MAP_FEAT=1`，盟约自然禁用，由模型自己选组；贪心决策，固定种子，10000 局，每局到隐藏核心回合时 6 个隐藏核心都打一遍。标准误约 0.2 个点。
-
-| 指标 | 结果 |
-|---|---|
-| 6 个隐藏核心的平均通过率（全部对局） | 96.6% |
-| 突袭前阵亡 | 1.8% |
-| 突袭通过 | 97.9% |
-| 打到隐藏核心后，6 个全清 | 96.4% |
-| 胄（最难的隐藏核心），打到后 | 98.2% |
-
-v0.2.0 的成绩（95.2%）是在旧规则下测的（上面这些新开关都还没有），和这里不可比；v0.2.0 在同样条件下的 6 个隐藏核心平均通过率是 95.8%。
-
-**网页复刻版上的成绩**：在未修改的网页复刻版（上游 dev 分支 8772b8fc，按它自己的规则，不含上面引擎里的修正；敌人血量和攻击与实机一致，移动速度不加成）上，同一个模型打 1000 局：突袭前阵亡 0.4%，突袭通过 99.6%，打过本局的隐藏核心 98.6%（95% 置信区间 97.7%–99.2%）。复刻版每局只打本局自己的隐藏核心（上表是 6 个都打）；站位由 placement-v0.1.0 生成 16 个候选，再由站位打分器 placement-scorer-v0.1.0 挑一个。复现方法见[在网页复刻版上复现](#在网页复刻版上复现)。
-
-正式测试的完整规则见 [`training/econ/full/formal/README.md`](training/econ/full/formal/README.md)。
-
-### 训练范围
-
-- **技能是人工指定的**：每个干员固定一个技能和一个模组（`data/loadout_v3_1_1.json`），模型不选技能。
-- **策略只训练了「复奏」**：其他策略模型没有见过，直接使用效果没有保证。
-- **选择自编**：自选池只有莫菲丝和赤刃明霄陈，只开放 5 阶。
-- **规则是陆续加进训练的**：上面的规则开关和模型输入是在 T5（共 1399 轮）训练途中依次打开的，例如 `SH_REAL_FIXES` 和地图输入都从第 1336 轮起。
+感兴趣的朋友也欢迎关注和支持这些原项目！
 
 ## 快速开始
 
-需要 Rust（stable）、Node.js 22+、Python 3.12（numpy；训练还需要 PyTorch）。
+需要 Rust（stable，在 1.100.1 上测过）和 C 编译器（gcc / clang）；按条件评估的脚本还需要 Python 3 和 numpy。只有训练才需要 PyTorch。
+不需要 Node.js，不用另外拉取上游复刻版，也不用下载权重。
 
 ```bash
-scripts/fetch_upstream.sh                  # 上游复刻版 → third_party/，并打上 data/ 里的补丁
-(cd engine && cargo build --release --bin sh_env)
-# 从 Releases 下载 econ-v0.3.0、econ-v0.3.0.json、placement-v0.1.0.genrs 到 models/
-SH_MAP_FEAT=1 RUNS=A bash training/econ/full/formal/formal_test.sh models/econ-v0.3.0 v0.3.0 10000   # 结果在 runs/formal/v0.3.0/
+git clone https://github.com/jiyideshenke/alpha-ark-cond.git
+cd alpha-ark-cond
+(cd engine && cargo build --release --bin sh_env)          # 32 核机器上约 3 分钟
+scripts/run_condition.sh band_bonus lethaniaShip default 20 9200000 8
 ```
 
-旧模型 v0.2.0 要按它发布时的规则复现，把新开关都关掉（不设 `SH_MAP_FEAT`）：
+最后一行用「复奏 × 莱塔尼亚核心盟约组 × 默认 loadout」打 20 局，打印引擎的汇总（32 核机器上约 9 秒）：
+
+```json
+{"out":"runs/conditions/band_bonus_lethaniaShip_default","mode":"policy","games":20,"errors":0,"R":19.5,"median":20,"dead":0,"faWin":1,"hidden":0.95,"hcClear":0.95,"fa":1,"hc":0.95,"gen":{"picks":299,"changed":295,"applied":295,"fallback":0,"errors":0}}
+```
+
+（省略了几个诊断字段。）`R` = 10 ×（`fa` + `hc`），满分 20；`fa` 是突袭通过率，`hc` 是隐藏核心通过率（每局 6 个隐藏核心分支的平均），`dead` 是突袭前阵亡率，
+`errors` 必须是 0。脚本需要 Bash；Windows 上用 Git Bash 或 WSL。
+
+## 条件
+
+| 维度 | 取值 | 环境变量 |
+|---|---|---|
+| 策略 | 单人「规程 20」可用的 60 个策略，id 见 [`scripts/conditions.formal.json`](scripts/conditions.formal.json)（复奏是 `band_bonus`） | `ECON_BAND` |
+| 核心盟约组 | 10 个：yan、sargon、victoria、kjerag、egir、siracusa、kazimierz、ursus、iberia、lethania | `SH_CORE_GROUP` |
+| 技能 loadout | `default`（AlphaArk 原来的固定配装）、`all_s1` / `all_s2` / `all_s3`（全体干员用第 1 / 2 / 3 个技能）、`rotate`（按干员顺序轮换）；模组不变 | `SH_LOADOUT`、`SH_TABLES`、`SH_SIMDATA`、`SH_LOADOUT_ID` |
+
+模型从输入里新增的 5 个条件列得知当前是哪个策略、哪个核心盟约组、哪套 loadout，见 [MODEL.md](MODEL.md)。
+技能由 loadout 决定，模型不在局内选技能。61 个策略的类型和效果键一览见 [`docs/策略支持矩阵.csv`](docs/策略支持矩阵.csv)。
+
+换一个条件只要换参数：`scripts/run_condition.sh band_bond victoriaShip all_s2 20 9200000 8`。完整的参数说明：`scripts/run_condition.sh`。
+
+## 评估
+
+正式验收：每个条件 2 局，在 A / B / C 三组固定种子（9,200,000、10,200,000、11,200,000）上各打一遍，贪心决策。全部 3000 个条件是 18,000 局。
 
 ```bash
-ECON_OFFER_FEAT=0 ECON_MERGE_FEAT=0 SH_ITEM_ROW=0 SH_NO_AUTOSELL=0 SH_OFFER_LOCK=0 SH_COCOON_FIX=0 SH_DEV_FIXES= SH_LIVE_LAYERS= SH_REAL_FIXES= \
-  RUNS=A bash training/econ/full/formal/formal_test.sh models/econ-v0.2.0 v0.2.0 10000
+scripts/acceptance.sh models/kl05-final/cur kl05-final scripts/conditions.formal.json 8      # 末尾的 8 是线程数
 ```
 
-JS 参考环境（`training/econ/env.mjs`、`econ/full/env_full.mjs`、`engine/tools/jsref.mjs`）还依赖 [GarrisonFarm](https://github.com/UnknownGlyph/GarrisonFarm) 的 `garrison_sim`：它没有许可证文件，所以不随本仓库分发，用 `scripts/fetch_upstream.sh --garrisonfarm` 从原仓库拉取。`sh_env` 和正式测试不需要它。
-
-## 在网页复刻版上复现
-
-「网页复刻版上的成绩」由 `training/demo/` 测出：AI 作为一名玩家，直接在未修改的上游复刻版里打单人「规程 20」（`mode_single_20`）对局，不经过 `engine/`。经济模型在 JS 里推理（`training/econ/full/attn/attn.mjs`，与 `sh_env` 逐行对应），站位由本地的 `training/train/gen/serve_gen.py` 服务给出（placement-v0.1.0 生成 16 个候选，placement-scorer-v0.1.0 挑一个；首领回合用生成器的贪心站位）。需要 Node.js 22+ 和 [uv](https://docs.astral.sh/uv/)（`serve_gen.py` 由 uv 自动装好 numpy 和 PyTorch；用已经装好这两个包的 Python 时设 `GEN_PY=python3`）。上游不需要 `npm install`。
+结果在 `runs/formal_conditions/kl05-final/`：`A/`、`B/`、`C/` 是逐局数据，`summary.json` 是总体、按策略 / 核心盟约 / loadout / 条件的汇总和最差组。
+32 线程的机器上每一组种子约 100 分钟。机器多的时候用 `SHARD=i/n` 只跑第 i 片（`i` 从 0 到 `n − 1`），跑完合并、汇总：
 
 ```bash
-scripts/fetch_upstream.sh --dev     # 上游 dev 分支 8772b8fc，不打补丁 → third_party/Stronghold-Protocol-dev
-# 从 Releases 下载 econ-v0.3.0、econ-v0.3.0.json、placement-v0.1.0.pt、placement-scorer-v0.1.0.pt 到 models/
-SH_MAP_FEAT=1 STOP_GEN=1 bash training/demo/upeval.sh models/econ-v0.3.0 v0.3.0 1000 9700000 8
+for i in 0 1 2 3; do SHARD=$i/4 scripts/acceptance.sh models/kl05-final/cur kl05-final scripts/conditions.formal.json 8; done
+for run in A B C; do python scripts/merge_shards.py --out runs/formal_conditions/kl05-final/$run runs/formal_conditions/kl05-final/$run/shard_{0,1,2,3}; done
+python scripts/summarize_conditions.py runs/formal_conditions/kl05-final/{A,B,C} --spec scripts/conditions.formal.json --tokens --out runs/formal_conditions/kl05-final/summary.json
 ```
 
-- 参数依次是模型、标签、局数、起始种子、并行数。上面的成绩是种子 9,700,000–9,700,999 这 1000 局；每局只由种子决定，并行数不影响结果。8 个并行在一台 Mac Studio 上约 35 分钟。
-- 结果在 `runs/upeval/v0.3.0/`：`games.jsonl`（每局一行：地图、领袖、隐藏核心、核心组、每回合 LP、突袭和隐藏核心的胜负与击杀用时、阵容）、`meta.json`（设置）、`run.log`，以及统计 `stats.md` / `stats.json`。
-- 站位服务默认用 8881–8883 端口（`GEN_PORTS` 可改），没有在监听时自动启动，`STOP_GEN=1` 在结束时关掉；日志在 `runs/upeval/logs/`。
-- 只重算统计：`SP_REPO=third_party/Stronghold-Protocol-dev python3 training/demo/upeval_stats.py runs/upeval/v0.3.0 --label v0.3.0 --md runs/upeval/v0.3.0/stats.md`。
-- `placement-scorer-v0.1.0.bin` 是同一个打分器的 `sh_env` 格式：正式测试加上 `ECON_GEN_SCORER=models/placement-scorer-v0.1.0.bin`，引擎里普通回合的站位也由打分器从生成器的候选里挑。
+和上游基线逐局配对（`econ-v0.3.0` 从 AlphaArk 的发行版下载，脚本会校验 SHA-256）：
+
+```bash
+scripts/get_models.sh                                                      # 上游 econ-v0.3.0 → models/
+scripts/acceptance.sh models/econ-v0.3.0 v03-baseline scripts/conditions.formal.json 8
+python scripts/compare_condition_runs.py runs/formal_conditions/v03-baseline runs/formal_conditions/kl05-final \
+    --out runs/formal_conditions/compare.json
+```
+
+## 模型 `kl05-final`
+
+在 `econ-v0.3.0` 上用 PPO 续训 8 轮（6,400 局）。验收 18,000 局、0 错误，与 `econ-v0.3.0` 逐局配对：
+
+| 指标 | econ-v0.3.0 | kl05-final | 差 |
+|---|---|---|---|
+| R | 16.087 | 16.687 | **+0.600**（95% CI +0.486 ~ +0.714） |
+| 突袭通过份额 | 0.854 | 0.874 | +2.0 pt |
+| 隐藏核心份额 | 0.755 | 0.795 | +4.0 pt |
+| 突袭前阵亡 | 0.131 | 0.114 | −1.7 pt |
+
+提升不均匀，在原模型的主场（复奏配默认 loadout）没有超过它，见[已知限制](#已知限制)。网络结构、训练配方、分组成绩和已知限制都在 [MODEL.md](MODEL.md)，
+完整数据在 [`reports/kl05-final/`](reports/kl05-final/)。
+
+## 训练
+
+`kl05-final` 的配方（初始化 `econ-v0.3.0`，每轮 32 个条件 × 25 局，KL-to-init 系数 0.5）：
+
+```bash
+scripts/get_models.sh                                      # 初始化用的 econ-v0.3.0
+source scripts/train_env.sh
+export ECON_KLC=0.5 ECON_CONDITIONS=scripts/conditions.kl32x25.json
+export ECON_EVAL_GAMES=100 ECON_EVAL_EVERY=4 ECON_ROLL_RM=1
+python training/econ/full/attn/ppo_attn.py models/econ-v0.3.0.pt runs/kl05 8 800 <jobs>
+```
+
+参数依次是初始权重、输出目录、轮数、每轮局数、线程数。每轮结束会保存 `net_<轮次>.pt`（第 8 轮是 `net_007.pt`）和 `state.pt`，并把当前网络导出成
+输出目录里的 `cur` / `cur.json`。`ECON_CONDITIONS` 指定的条件规格决定每轮抽哪些条件：`scripts/conditions.kl32x25.json` 是
+`kl05-final` 用的，`scripts/conditions.all.json` 是每轮 8 个条件 × 100 局的规格；用 `scripts/generate_conditions.py` 可以生成别的。
+要单独导出某一轮：`python training/econ/full/attn/export.py runs/kl05/net_007.pt runs/kl05/cur`。
+在这个权重上继续训练会退化（18,000 局验收 ΔR −0.325），原因和对照见 `reports/kl05-final/FINAL-REPORT.md`。
+
+从 `state.pt` 续训：把第一个参数换成 `models/kl05-final/state.pt`。
+
+## 仓库结构
+
+| 目录 | 内容 |
+|---|---|
+| `engine/` | Rust 引擎 `sh_env`：对局规则、战斗模拟、站位生成器和网络的 CPU 推理，内置 60 个策略 |
+| `training/` | 训练与评估代码：`econ/full/attn/` 是注意力经济模型、多条件采集（`multi_condition.py`）和 PPO；其余与上游相同 |
+| `data/` | `stronghold-protocol/` 是引擎读取的游戏数据（16 个 JSON）；`loadouts/` 是 4 套技能 loadout 及其生成的 tables / simdata；其余是上游 AlphaArk 原有的运行数据和对复刻版的补丁 |
+| `models/` | `kl05-final/`（权重）和 `placement-v0.1.0.genrs`（运行必需的站位生成器，上游 v0.3.0 发行版的原件） |
+| `scripts/` | 运行、评估、训练用的脚本，三份条件规格，loadout 工具（`scripts/loadouts/`） |
+| `reports/kl05-final/` | 验收和训练的完整数据 |
+| `docs/` | 设计笔记、上游更新应对方案、策略效果键一览、上游 AlphaArk 的 README |
+| `env.sh` | 对局设置（规则开关、数据路径） |
+| `MODEL.md` | 模型卡 |
+
+仓库约 130 MB，其中权重 41 MB、loadout 生成的数据 39 MB。
+
+### 常用脚本
+
+| 脚本 | 用途 |
+|---|---|
+| `scripts/run_condition.sh` | 打一个条件，打印汇总 |
+| `scripts/acceptance.sh` | 按规格做正式验收（可分片），出 `summary.json` |
+| `scripts/get_models.sh` | 下载上游 `econ-v0.3.0`（`--all` 连站位生成器和打分器一起），校验 SHA-256 |
+| `scripts/compare_condition_runs.py` | 两次验收逐局配对 |
+| `scripts/merge_shards.py`、`merge_condition_shard.py` | 合并分片 |
+| `scripts/generate_conditions.py` | 生成条件规格 |
+| `scripts/loadouts/` | 生成和校验技能 loadout：`generate_loadouts.py`（重新生成需要先运行 `scripts/fetch_upstream.sh`，并装 Node.js 22+）、`validate_strategy_data.py`、`scan_missing_skills.py` |
+| `scripts/test_condition_compat.py` | 17 列的网络在条件列为 0 时与 `econ-v0.3.0` 输出完全一致 |
+| `scripts/token_check_stream.py` | 校验采集到的条件 token 与请求的条件一致 |
+
+## 与上游 AlphaArk 的不同
+
+- **引擎**：60 个策略的规则移植（`engine/src/band.rs`、`band_c1.rs` … `band_c4.rs`），`Act::Command` 指令动作。
+- **模型输入**：int 列从 12 个增加到 17 个，新增 6 个嵌入段；参数量 1,088,898 → 1,620,866。旧权重加载时补零行，输出与原来完全一致。
+- **训练**：`training/econ/full/attn/multi_condition.py` 每个条件一个进程采集（`ECON_BAND`、`SH_CORE_GROUP`、`SH_LOADOUT` …），再合并成一个 rollout；
+  `ppo_attn.py` 的 `ECON_CONDITIONS` 模式按规格抽样条件，并把每个条件的平均 R 记到 `cond_log.jsonl`。
+- **数据**：`data/loadouts/`、`data/stronghold-protocol/`。后者是引擎读取的游戏数据，上游仓库不附带它（要用 `scripts/fetch_upstream.sh` 拉取整个复刻版再打补丁）；
+  这套 V3_1_1 数据本来就是上游 AlphaArk 用 `data/sp-data.patch` 加进复刻版的，这里放的只是打完补丁后的那 16 个文件。
+- **模型**：`models/kl05-final/`。上游的 `formal_test.sh` 和 v0.3.0 的成绩没有改动，上游的说明见 [`docs/alpha-ark-readme.md`](docs/alpha-ark-readme.md)。
+- **没有并入上游 v0.3.1**：本仓库基于 v0.3.0 之后的 `393a6ca`。v0.3.1 改了引擎、默认站位生成器和配装，不要混用。
+
+## 从零验证
+
+发布前在 Linux x86_64 容器里按使用者的步骤走了一遍（2026-12-19）：
+
+1. 解包仓库，`cargo build --release --bin sh_env`（rustc 1.100.1，gcc 12.2）：3 分 04 秒。
+2. 快速开始里的命令：20 局，0 错误。
+3. `scripts/acceptance.sh` 重放正式验收的第 0、1 片（每片 20 个条件），`kl05-final` 和 `econ-v0.3.0` 各 240 局，0 错误；
+   `merge_shards.py`、`summarize_conditions.py`、`compare_condition_runs.py`、`test_condition_compat.py`、`token_check_stream.py` 都通过。
+4. **`kl05-final` 重放出的 40 个条件 × 3 组种子，与已发布的 `reports/kl05-final/summary.json` 逐条件一致**：R、伤害、阵亡、突袭、隐藏核心等
+   全部字段 0 处不符（伤害是带十几位小数的浮点数）。也就是说，用现在的源码、数据和权重重新编译后，结果和当初验收时相同。
+5. 随附的游戏数据与「固定版本 `3af8a38` + 上游两个补丁」逐字节相同（只有 `tuning.json` 的换行符不同）。
+6. 用复刻版的代码重新生成 `all_s1` 的 loadout、tables 和 simdata，与仓库里的文件逐字节相同。
+
+7. `scripts/get_models.sh`：已有文件时跳过；下载后校验、内容不符、文件缺失三种情况都按预期处理（下载和校验的逻辑是对着本地服务器验证的；
+  在 Windows 上用系统自带的 curl 从上游发行版实际下载过小文件，并确认大文件能校验通过）。
+
+没有验证过的：Windows 上的编译和运行、`scripts/fetch_upstream.sh` 的联网克隆（本次用的是同一提交的源码包），以及完整 18,000 局的重放
+（只重放了其中 480 局）。
+
+## 已知限制
+
+- **只在 256 个条件上训练过。** 验收覆盖了全部 3000 个条件，不代表训练覆盖。
+- **提升不均匀。** 基线弱的策略平均 +1.80，基线强的策略平均 −0.32；B 组种子整体退化（−0.83）。「任何条件组不得显著退化」这条验收线没有达到。
+- **在原模型的主场没有超过它。** 复奏配默认 loadout 时两者都是满分 20.0；复奏配其余 4 套 loadout 时平均 −0.83。
+- **继续训练会退化。** KL 锚定更弱或轮数更多的配方都是负的。
+- **单条件的排名不可靠。** 每个条件在验收里只有 6 局。
+- **引擎不完整。** 维多利亚 6 人时的装备分享（`items.lendItemEffects`）没有移植。60 个策略的 Rust 实现做过启动和确定性检查，但没有和 JS 参考环境做同种子对照。
 
 ## 许可证
 
 - **代码**：GPL-3.0-or-later（见 [LICENSE](LICENSE)）。引擎移植自 GPL-3.0-or-later 的 Stronghold-Protocol，属于其衍生作品。
-- **模型权重与报告**：CC BY-NC 4.0。
-- **游戏数据**（`data/`、`engine/*.json`、`training/econ/**/*.json` 中由官方数据生成或观测得到的数值）：版权归原权利人，不适用以上许可证，见 [NOTICE.md](NOTICE.md)。
+- **模型权重与报告**：CC BY-NC 4.0（见 [LICENSE-CC-BY-NC-4.0.txt](LICENSE-CC-BY-NC-4.0.txt)）。`kl05-final` 派生自 CC BY-NC 4.0 的 `econ-v0.3.0`，不能改用允许商用的许可。
+- **游戏数据**：版权归原权利人，不适用以上任何许可证。
 
-## 致谢
-
-- [Stronghold-Protocol](https://github.com/sganggs/Stronghold-Protocol)（sganggs 及贡献者）：本项目的规则、数据格式和战斗模拟都来自这个复刻版。
-- [GarrisonFarm](https://github.com/UnknownGlyph/GarrisonFarm)：最早的经济环境和观测编码。
+详见 [NOTICE.md](NOTICE.md)。
 
 ## English
 
-Reinforcement-learning AI for *Stronghold Protocol: Alliance*, a seasonal auto-battler / tower-defence mode of Arknights, built on the
-fan remake [Stronghold-Protocol](https://github.com/sganggs/Stronghold-Protocol). **Unofficial fan work, not affiliated with or endorsed
-by Hypergryph or Yostar; non-commercial use only.**
+Reinforcement-learning AI for *Stronghold Protocol: Alliance*, a seasonal auto-battler / tower-defence mode of Arknights, and a fork of
+[AlphaArk](https://github.com/Archettto/alpha-ark) (based on its commit `393a6ca`, after v0.3.0 and before v0.3.1). Upstream's model plays only
+the 复奏 strategy with hand-fixed skills; **`kl05-final` is one network for 60 strategies x 5 skill / module loadouts x 10 core groups (3,000 conditions)**,
+continued from upstream's `econ-v0.3.0` with PPO. The repository holds everything needed to run it: the engine, the game data, the loadouts and
+their generated data, the weights and the placement generator.
 
-- `engine/`: a Rust re-implementation of the remake's economy rules and combat simulation (`sh_env`), used to generate the ~10,000
-  full games per PPO iteration; reproducible game by game.
-- `training/`: the attention-based economy policy (PPO), the placement generator (imitation, then RL on real battles), the JS reference
-  environment and the formal test protocol.
-- Rules: every difference from the remake has a switch (off = the remake). The formal test and training turn them all on: real-game
-  enemy scaling, the real game's equipment-row / reward-offer / shop-lock / bench rules, upstream's dev-branch fixes (`SH_COCOON_FIX`,
-  `SH_DEV_FIXES`), and fixes for remake bugs upstream has not fixed yet (`SH_REAL_FIXES`: leader-fight kits; `SH_LIVE_LAYERS`: two
-  bond-layer traits).
-- Results above: model v0.3.0 (release assets) on solo difficulty 20 (规程 20), 10,000 games, with those rules: 96.6% mean hidden-core clear rate over all six cores and all games, 1.8% eliminated before the Final Assault, 97.9% Final Assault wins (v0.2.0 under the same rules: 95.8%). Skills are fixed by hand
-  per operator; only the 复奏 strategy was trained.
-- On the unmodified web remake (upstream dev 8772b8fc, its own rules: enemy HP / ATK as in the real game, no move-speed bonus, none of the engine fixes above), 1,000 games with the same model: 0.4% eliminated before the Final Assault, 99.6% Final Assault wins, 98.6% of games clear their own hidden core (95% CI 97.7–99.2%). Placement: placement-v0.1.0 samples 16 layouts and the placement scorer placement-scorer-v0.1.0 picks one. To reproduce: `scripts/fetch_upstream.sh --dev` (upstream dev 8772b8fc, unmodified), put econ-v0.3.0 (+ .json), placement-v0.1.0.pt and placement-scorer-v0.1.0.pt in `models/`, then
-  `SH_MAP_FEAT=1 STOP_GEN=1 bash training/demo/upeval.sh models/econ-v0.3.0 v0.3.0 1000 9700000 8` (needs Node.js 22+ and uv; results and `stats.md` in `runs/upeval/v0.3.0/`).
-- v0.3.0 reads map inputs and must run with `SH_MAP_FEAT=1`; v0.2.0 and older must run without it.
-- Quick start: `scripts/fetch_upstream.sh`, `cargo build --release --bin sh_env` in `engine/`, put the v0.3.0 release assets in `models/`, then
-  `SH_MAP_FEAT=1 RUNS=A bash training/econ/full/formal/formal_test.sh models/econ-v0.3.0 v0.3.0 10000`.
-- Licences: code GPL-3.0-or-later (a derivative of the GPL remake); model weights and reports CC BY-NC 4.0; game data belongs to its
-  rights holders and is not covered by either licence.
+- **Quick start**: `git clone`, `cd`, `(cd engine && cargo build --release --bin sh_env)`, then
+  `scripts/run_condition.sh band_bonus lethaniaShip default 20 9200000 8` (Rust stable, a C compiler; Python 3 + numpy for the evaluation scripts;
+  PyTorch only for training; no Node.js, no upstream checkout, no separate downloads).
+- **Evaluation**: `scripts/acceptance.sh models/kl05-final/cur <tag> scripts/conditions.formal.json <threads>` plays every condition twice on three
+  fixed seed groups (18,000 games) and writes `summary.json`; `scripts/get_models.sh` fetches upstream's `econ-v0.3.0` for the paired comparison
+  (`scripts/compare_condition_runs.py`). `SHARD=i/n` splits a run across machines.
+- **Results** (18,000 paired games, 0 errors; R = 10 x (Final Assault share + hidden-core share), max 20): R 16.087 → 16.687 (**+0.600**,
+  95% CI +0.486 to +0.714) against `econ-v0.3.0`; Final Assault 0.854 → 0.874, hidden core 0.755 → 0.795, eliminated before the Final Assault
+  0.131 → 0.114. Gains are uneven and it does not beat `econ-v0.3.0` on 复奏 with the default loadout; see [MODEL.md](MODEL.md).
+- **Checked from scratch** (Linux x86_64): a fresh build of the engine replays the formal acceptance bit for bit against the published per-condition
+  data; the bundled game data equals the remake's pinned commit with AlphaArk's patches; the loadout data regenerates byte for byte.
+- **Licences**: code GPL-3.0-or-later; model weights and reports CC BY-NC 4.0; game data belongs to its rights holders and is covered by neither.
+  **Unofficial fan work, not affiliated with or endorsed by Hypergryph or Yostar; non-commercial use only.**
+- Upstream AlphaArk's own README (engine, training code, model v0.3.0) is kept at [`docs/alpha-ark-readme.md`](docs/alpha-ark-readme.md).

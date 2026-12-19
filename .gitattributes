@@ -1,0 +1,8 @@
+# LF on every platform: the shell scripts must run as cloned on Windows, and the files whose SHA-256 is published
+# (SHA256SUMS) or recorded in the loadout manifests must keep their bytes.
+* text=auto eol=lf
+# authored with CRLF line endings; keep the bytes
+*.csv -text
+*.genrs binary
+*.pt binary
+models/kl05-final/cur binary

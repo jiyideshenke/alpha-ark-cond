@@ -1,0 +1,8 @@
+# SHA-256 of the files in the Releases of this repository (tag kl05-final).
+# They are the same bytes as models/kl05-final/ and models/placement-v0.1.0.genrs in the repository.
+# Check with: sha256sum -c SHA256SUMS   (in the directory the files were downloaded to)
+6aa5135307799575033e4bbdd70a0a76cfcf4d460e1c88ff4cbdb2cb894c03da  cur
+8e85f1b898e5aaabb582be6d82190011737161744d8a3b9da45597b82fb94069  cur.json
+3fef4df61719ce707f05c682073540ae3f8a4abb94d45cf931de44e333927b76  net_007.pt
+8abdbc4c33763af0801069dc29083eaa1c3622bf7f6b0292a71400e7adf48ba0  state.pt
+5f449997f31c390c1328ca00ab5b4b262f62efa0a02b05f505e9ab26c34a1c7b  placement-v0.1.0.genrs

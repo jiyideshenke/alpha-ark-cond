@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Generate an AlphaArk multi-condition PPO specification.
+"""Generate a multi-condition specification: every allowed strategy x every skill loadout x every core group.
 
-Example:
-  python generate_conditions.py --loadout-root ~/multi_loadout       --out ~/alpha-ark/scripts/conditions.all.json       --conditions-per-iter 8 --games-per-condition 100
+The loadouts are the ones in data/loadouts (the default loadout plus all_s1 / all_s2 / all_s3 / rotate) unless
+--loadout-root points to another directory with the same layout (<tag>.json and generated/<tag>.*.json). Paths inside
+this repository are written relative to its root, so the spec keeps working wherever the repository is cloned from;
+they are resolved from the working directory, so run from the repository root.
+
+Examples (the two specifications in scripts/):
+  python scripts/generate_conditions.py --out scripts/conditions.formal.json --conditions-per-iter 3000 --games-per-condition 2 --parallel 8
+  python scripts/generate_conditions.py --out scripts/conditions.kl32x25.json --conditions-per-iter 32 --games-per-condition 25
 """
 import argparse
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT / "alpha-ark" if (ROOT / "alpha-ark").is_dir() else ROOT
-UPSTREAM = ROOT / "Stronghold-Protocol" if (ROOT / "Stronghold-Protocol").is_dir() else REPO / "third_party/Stronghold-Protocol"
+REPO = Path(__file__).resolve().parents[1]
+VERSION = "act3autochess-v3_1_1"
 TAGS = ("all_s1", "all_s2", "all_s3", "rotate")
 CORES = [
     "yanShip", "sargonShip", "victoriaShip", "kjeragShip", "egirShip",
@@ -23,9 +28,18 @@ def read_json(path):
         return json.load(handle)
 
 
+def upstream_version_dir():
+    # The remake's data/versions/<version>: data/stronghold-protocol/ (the copy the engine reads), else third_party/
+    # after scripts/fetch_upstream.sh.
+    for candidate in (REPO / "data/stronghold-protocol" / VERSION,
+                      REPO / "third_party/Stronghold-Protocol/data/versions" / VERSION):
+        if (candidate / "bands.json").is_file():
+            return candidate
+    raise SystemExit(f"game data not found: {REPO / 'data/stronghold-protocol' / VERSION}")
+
+
 def band_data():
-    path = UPSTREAM / "data/versions/act3autochess-v3_1_1/bands.json"
-    return read_json(path)
+    return read_json(upstream_version_dir() / "bands.json")
 
 
 def allowed_bands(bands=None):
@@ -40,10 +54,19 @@ def allowed_bands(bands=None):
     return allowed
 
 
+def spec_path(path):
+    # Paths inside the repository are written relative to its root; anything else stays absolute.
+    try:
+        return path.resolve().relative_to(REPO.resolve()).as_posix()
+    except ValueError:
+        return str(path.resolve())
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--loadout-root", required=True, type=Path,
-                    help="directory containing loadouts/ and generated/")
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--loadout-root", type=Path, default=REPO / "data/loadouts",
+                    help="directory holding <tag>.json and generated/<tag>.tables.json / .simdata.json (default: data/loadouts)")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--conditions-per-iter", type=int, default=8)
     ap.add_argument("--games-per-condition", type=int, default=100)
@@ -54,23 +77,24 @@ def main():
     loadouts = [{
         "id": 0,
         "name": "default",
-        "loadout": str(REPO / "data/loadout_v3_1_1.json"),
-        "tables": str(REPO / "engine/tables_v3_1_1.json"),
-        "simdata": str(REPO / "data/simdata_v3_1_1_diy_p1.json"),
+        "loadout": REPO / "data/loadout_v3_1_1.json",
+        "tables": REPO / "engine/tables_v3_1_1.json",
+        "simdata": REPO / "data/simdata_v3_1_1_diy_p1.json",
     }]
     for index, tag in enumerate(TAGS, 1):
         loadouts.append({
             "id": index,
             "name": tag,
-            "loadout": str(root / "loadouts" / (tag + ".json")),
-            "tables": str(root / "generated" / (tag + ".tables.json")),
-            "simdata": str(root / "generated" / (tag + ".simdata.json")),
+            "loadout": root / (tag + ".json"),
+            "tables": root / "generated" / (tag + ".tables.json"),
+            "simdata": root / "generated" / (tag + ".simdata.json"),
         })
     for row in loadouts:
         for key in ("loadout", "tables", "simdata"):
             path = Path(row[key])
             if not path.is_file():
                 ap.error("missing " + str(path))
+            row[key] = spec_path(path)
     all_bands = band_data()
     bands = allowed_bands(all_bands)
     strategy_ids = {band: index + 1 for index, band in enumerate(sorted(all_bands)) if band in set(bands)}

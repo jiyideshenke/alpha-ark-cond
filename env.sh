@@ -3,9 +3,15 @@
 #   data/                   generated runtime data (simdata, loadout, the 选择自编 pool)
 #   engine/                 the Rust env (cargo build --release --bin sh_env) and its tables / 自选 files
 #   models/                 downloaded weights: the economy net (NET, + NET.json) and the placement generator (*.genrs)
-#   third_party/Stronghold-Protocol   the upstream remake with data/sp-*.patch applied (scripts/fetch_upstream.sh)
+#   data/stronghold-protocol/       the remake's game data of the version above (what the Rust engine reads; see SH_DATA_DIR)
+#   third_party/Stronghold-Protocol   the upstream remake with data/sp-*.patch applied (scripts/fetch_upstream.sh; only the
+#                                    JS reference environment and the data generators need it)
 SH_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)
 export SP_REPO=${SP_REPO:-$SH_ROOT/third_party/Stronghold-Protocol} ECON_VERSION=act3autochess@V3_1_1 PYTHONUNBUFFERED=1
+# The Rust engine reads only the remake's data/versions/<version>. data/stronghold-protocol/ holds the copy every run of
+# this repository used (Stronghold-Protocol at data/upstream.env's SP_COMMIT with data/sp-data.patch applied), so sh_env
+# runs without scripts/fetch_upstream.sh. Point SH_DATA_DIR at another copy to run on different data.
+export SH_DATA_DIR=${SH_DATA_DIR:-$SH_ROOT/data/stronghold-protocol/act3autochess-v3_1_1}
 export ECON_REAL=1 ECON_REAL_PICK=all ECON_PHI=0 ECON_SALT=0 ECON_NOHUNT=1 ECON_PICK_METRIC=mean
 export ECON_REAL_RW=1 ECON_COMP=0 ECON_REAL_TB_MODE=linear ECON_REAL_TB_FA=0.5 ECON_REAL_TB_HC=0.5
 export ECON_DIY=1 ECON_DIY_POOL=$SH_ROOT/data/pool/diy_pool.json SH_DIY=$SH_ROOT/engine/diy_v3_1_1.json ECON_MORPHFEAT=1 ECON_LINEUP14=1
