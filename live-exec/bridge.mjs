@@ -85,7 +85,8 @@ function relayToWire(relay) {
     shop: {
       level: s.level, upgradePrice: s.upgrade_cost, refreshPrice: s.refresh_cost, freeRefreshes: s.free_refreshes, frozen: s.frozen,
       // the hub's shop kinds: "operator" | "equipment" (its env) — the wire wants 'chess' | 'item'
-      slots: shop.map((c) => ({ kind: c.kind === 'operator' ? 'chess' : 'item', name: c.name, price: c.price, sold: !!c.bought })),
+      // hslot = the relay's own `slot` field (the hub env array index, incl. its empty cards the relay omits)
+      slots: shop.map((c) => ({ kind: c.kind === 'operator' ? 'chess' : 'item', name: c.name, price: c.price, sold: !!c.bought, hslot: c.slot })),
     },
     layers: Object.fromEntries((s.active_covenants || []).map((c) => [covId(c.name) || c.name, c.layers || 0]).filter(([id]) => CORE_IDS.includes(id) || bondNameToId.size)),
     st: { refreshes: 0, buys: 0, sells: 0, steps: 0 },
@@ -121,14 +122,21 @@ function legalDescriptors(relay, handUids) {
  * Equip descriptors are executable by the hub only through its own target choice, so a chosen equip is submitted as
  * the hub's role-based id by the hub itself — the bridge leaves it out of the plan and marks it for the caller.
  */
-function toHubIds(action, benchSlotOf) {
+function toHubIds(action, benchSlotOf, shopByWireIdx = null) {
   const a = action;
   switch (a.kind) {
     case 'end': case 'skipOffer': return [{ action: 22 }];
     case 'level': return [{ action: 6 }];
     case 'refresh': return [{ action: 7 }];
     case 'freeze': return [{ action: 8 }];
-    case 'buy': return Number.isInteger(a.slot) && a.slot >= 0 && a.slot <= 5 ? [{ action: 0 + a.slot }] : [];
+    // The relay state omits the hub's empty shop cards, so the relay array order is NOT the hub env array
+    // index its buy ids use (ACT_BUY_START + card.slot; the first run bought the wrong card through that).
+    // The wire's shop entries carry `hslot` = the relay's own slot field = that env index; map through it.
+    case 'buy': {
+      const e = shopByWireIdx?.[a.slot];
+      if (e && Number.isInteger(e.hslot)) return [{ action: 0 + e.hslot, name: e.name }];
+      return Number.isInteger(a.slot) && a.slot >= 0 && a.slot <= 5 ? [{ action: 0 + a.slot }] : [];
+    }
     case 'sell': case 'field': case 'bench': {
       const slot = benchSlotOf(a.uid);
       return slot != null ? [{ action: 9 + slot }] : [];
@@ -197,7 +205,7 @@ while (!stopped) {
     continue;
   }
 
-  const plan = toHubIds(res.action, benchSlotOf);
+  const plan = toHubIds(res.action, benchSlotOf, wire.shop?.slots);
   decisions++;
   const sig = JSON.stringify([res.action, res.n_scored, res.text]);
   console.log(`[bridge] ${reqId}: model=${res.action.kind} ${JSON.stringify(res.action)} → hub ${JSON.stringify(plan.map((p) => p.action))} | p=${res.prob.toFixed(3)} v=${res.value.toFixed(2)} | ${res.text} | ${res.n_scored}/${res.n_candidates} scored in ${res.ms} ms`);
