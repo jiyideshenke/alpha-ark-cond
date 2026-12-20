@@ -101,7 +101,14 @@ export async function open() {
     byChess.set(rec.name, e);
   }
   const items = Array.isArray(data.items) ? data.items : Object.values(data.items || {});
-  for (const r of items) { const rec = plain(r); if (!rec || rec.isGolden) continue; byItem.set(rec.name, { normal: rec.baseId || rec.id, golden: rec.goldenId || null }); }
+  // Items: a normal item and its elite copy may carry the same name (维式重锤) or the elite its own (汲取者之镰 =
+  // the golden of chess_item_6_10_e_b): every name resolves, to the normal id, the golden id, or the golden's id.
+  for (const r of items) {
+    const rec = plain(r); if (!rec) continue;
+    const e = byItem.get(rec.name);
+    if (rec.isGolden) { if (e) { if (!e.golden) e.golden = rec.id; } else byItem.set(rec.name, { normal: rec.id, golden: rec.id }); }
+    else if (e) { if (!e.normal) e.normal = rec.id; } else byItem.set(rec.name, { normal: rec.id, golden: rec.goldenId || null });
+  }
 
   const defaultStrategy = defineBotStrategy({ id: 'live', base: LEGACY_BOT });
   /** a started reference match: the remake's own opening draws (bands, core groups, bans, leader, map, hidden core) */
@@ -158,9 +165,17 @@ function resolveId(env, kind, p) {
   const name = str(p.name);
   need(name, `a ${kind} without id or name`);
   const e = kind === 'item' ? env.byItem.get(name) : kind === 'chess' ? env.byChess.get(name) : null;
-  need(e, `unknown ${kind} name ${name}`);
   const wantGolden = !!(p.elite || p.golden);
-  return wantGolden && e.golden ? e.golden : e.normal;
+  if (e) return wantGolden && e.golden ? e.golden : e.normal;
+  // 选择自编 (自选) operators are picked by the client's real name (e.g. "Stormeye" = char_611_acnipe); this data
+  // set has no record of them — only the generic diy slot ids chess_char_<tier>_diyN_{a,b} ("甄选干员"). With the
+  // card's tier on the wire the piece maps to a tier-N diy slot (its stats stay the slot's; the model saw diy
+  // slots as such in training).
+  if (kind === 'chess' && Number.isInteger(p.tier) && p.tier >= 1 && p.tier <= 6) {
+    const slot = `chess_char_${p.tier}_diy1_${wantGolden ? 'b' : 'a'}`;
+    if (env.gd.chess(slot)) return slot;
+  }
+  throw new Bad(`unknown ${kind} name ${name}`);
 }
 
 /**

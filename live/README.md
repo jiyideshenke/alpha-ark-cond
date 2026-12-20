@@ -45,8 +45,10 @@ POST /v1/decide             → 一次决策（见下）
 服务端根据 `match` 字段重建对局的固定抽签（策略 / 核心盟约组 / 禁用盟约 / 干员
 禁用 / 领袖与隐藏核心 / 地图），把玩家状态、商店、手牌、整备区、装备区、卡池余量、
 盟约层数等写进参考对局，然后枚举这一步的合法候选。所有条目都可以给 **id 或名字**
-（名字按数据表解析，中文可）；价格给**观察到的实际价格**（注入的 `priceOf` 直接
-返回它——参考对局不会重算折扣，避免双重结算）。
+（名字按数据表解析，中文可；**选择自编（自选）干员**用客户端真名给——如 `Stormeye`
+不在数据表里，连同 `tier` 一起给即落到该阶的 `chess_char_<tier>_diy1_<a|b>` 槽位
+（数据里自选干员按槽位建模、统一叫"甄选干员"））；价格给**观察到的实际价格**
+（注入的 `priceOf` 直接返回它——参考对局不会重算折扣，避免双重结算）。
 
 ```jsonc
 {
@@ -64,7 +66,8 @@ POST /v1/decide             → 一次决策（见下）
   "round": 8, "funds": 12, "lp": 18, "deployCap": 8,
   "hand":  [ null, null, …, { "uid": 5, "kind": "chess", "id": "chess_char_1_17_a", "items": [], "boughtRound": 6 } ],  // 10 槽
   "temp":  [ null, … ],              // 5 槽装备行；溢出续接在后面
-  "board": [ { "r": 12, "c": 4, "dir": "DOWN", "uid": 8, "kind": "chess", "id": "chess_char_1_07_a", "items": [ { "uid": 19, "id": "chess_item_4_10_e_a" } ] } ],
+  "board": [ { "r": 12, "c": 4, "dir": "DOWN", "uid": 8, "kind": "chess", "id": "chess_char_1_07_a", "tier": 3, "items": [ { "uid": 19, "id": "chess_item_4_10_e_a" } ] } ],
+  //     `tier`（1..6）仅在名字不在数据表时用作 DIY 槽位回退；场上单位没有真实格子时调用方可自行占位（见 live-exec）
   "shop": { "level": 4, "upgradePrice": 11, "refreshPrice": 1, "freeRefreshes": 0, "frozen": false,
             "slots": [ { "kind": "chess", "id": "chess_char_1_12_a", "price": 2, "frozen": false, "sold": false },
                        { "kind": "item", "id": "chess_item_3_13_e_a", "price": 2, "sold": false }, null ] },

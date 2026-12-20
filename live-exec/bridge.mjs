@@ -86,7 +86,7 @@ function relayToWire(relay) {
       level: s.level, upgradePrice: s.upgrade_cost, refreshPrice: s.refresh_cost, freeRefreshes: s.free_refreshes, frozen: s.frozen,
       // the hub's shop kinds: "operator" | "equipment" (its env) — the wire wants 'chess' | 'item'
       // hslot = the relay's own `slot` field (the hub env array index, incl. its empty cards the relay omits)
-      slots: shop.map((c) => ({ kind: c.kind === 'operator' ? 'chess' : 'item', name: c.name, price: c.price, sold: !!c.bought, hslot: c.slot })),
+      slots: shop.map((c) => ({ kind: c.kind === 'operator' ? 'chess' : 'item', name: c.name, price: c.price, sold: !!c.bought, hslot: c.slot, tier: c.tier })),
     },
     layers: Object.fromEntries((s.active_covenants || []).map((c) => [covId(c.name) || c.name, c.layers || 0]).filter(([id]) => CORE_IDS.includes(id) || bondNameToId.size)),
     st: { refreshes: 0, buys: 0, sells: 0, steps: 0 },
@@ -102,14 +102,20 @@ function relayToWire(relay) {
  * (ACT_EQUIP_DPS/TANK 19/20) and its sell indices (9..18 = bench slot) are coarse; the model's equip/sell descriptors
  * name the caller's uids — the bridge maps bench slot → the wire uid we assigned when building the state.
  */
-function legalDescriptors(relay, handUids) {
+function legalDescriptors(relay, handUids, wireSlots = []) {
   const out = [];
   for (const { id, desc } of relay.legal_actions || []) {
     if (id === 22 || id === 23 || id === 24) out.push({ kind: 'end' });
     else if (id === 6) out.push({ kind: 'level' });
     else if (id === 7) out.push({ kind: 'refresh' });
     else if (id === 8) out.push({ kind: 'freeze' });
-    else if (id >= 0 && id <= 5) out.push({ kind: 'buy', slot: id });
+    else if (id >= 0 && id <= 5) {
+      // hub action id = ACT_BUY_START + env slot; the wire's candidate `slot` is the wire shop array index —
+      // map through the relay's own slot (hslot) the wire entries carry. (The relay array omits empty cards, and a
+      // promo shop starts at slot 3, so the two indices are not the same.)
+      const i = wireSlots.findIndex((x) => x && x.hslot === id);
+      if (i >= 0) out.push({ kind: 'buy', slot: i });
+    }
     else if (id >= 9 && id <= 18) { const uid = handUids[id - 9]; if (uid != null) out.push({ kind: 'sell', uid }); }
     // 19/20/21 (equip by role, sell equip) have no model descriptor: the hub decides the target itself. Left out.
   }
@@ -149,7 +155,7 @@ function toHubIds(action, benchSlotOf, shopByWireIdx = null) {
 let stopped = false;
 process.on('SIGINT', () => { stopped = true; console.log('\n[bridge] bye'); process.exit(0); });
 
-let lastReq = null, lastPlanSig = null, decisions = 0;
+let lastReq = null, lastPlanSig = null, decisions = 0, lastFailed = false, lastFailAt = 0;
 console.log(`bridge: hub ${HUB} (${CHANNEL} channel), api ${API}${DRY ? ', DRY (no writes/posts)' : ''}`);
 
 async function hubState() {
@@ -181,15 +187,27 @@ while (!stopped) {
   try { relay = await hubState(); } catch {}
   if (!relay) { if (VERBOSE) console.log('… waiting for a waiting_plan state'); await new Promise((r) => setTimeout(r, POLL * 1000)); continue; }
   const reqId = relay.request_id;
-  if (!reqId || reqId === lastReq) { await new Promise((r) => setTimeout(r, POLL * 1000)); continue; }
-  lastReq = reqId;
+  if (!reqId) { await new Promise((r) => setTimeout(r, POLL * 1000)); continue; }
+  if (reqId === lastReq) {
+    // answered: wait for the hub to move on. Failed: retry after 3 s (the hub keeps waiting_plan until its timeout).
+    if (!lastFailed || Date.now() - lastFailAt < 3000) { await new Promise((r) => setTimeout(r, POLL * 1000)); continue; }
+  }
 
   // ---- translate → decide → translate back
   const wire = relayToWire(relay);
   const handUids = (relay.state?.bench || []).map((u, i) => `bench${i}`);    // bridge uid convention: benchN
-  wire.hand = (relay.state?.bench || []).map((u, i) => ({ uid: `bench${i}`, kind: 'chess', name: u.name, elite: !!u.elite }));
-  wire.temp = (relay.state?.equip_bag || []).map((e, i) => ({ uid: `eq${i}`, kind: 'item', name: e.name }));
-  wire.legal = legalDescriptors(relay, handUids);
+  wire.hand = (relay.state?.bench || []).map((u, i) => ({ uid: `bench${i}`, kind: 'chess', name: u.name, elite: !!u.elite, tier: u.tier }));
+  wire.temp = (relay.state?.equip_bag || []).map((e, i) => ({ uid: `eq${i}`, kind: 'item', name: e.name, elite: !!e.elite, tier: e.tier }));
+  // The relay's board entries carry no tiles (positions are not read by the hub): place the units on the deploy
+  // region (rows 9-12, cols 2-10) in the order the relay lists them, facing the default RIGHT. The model then
+  // sees which operators are fielded and their equips (bond counts / active tiers recompute from the board);
+  // only the per-tile features (cell token column, map special tiles, tile floats) are placeholder.
+  wire.board = (relay.state?.board || []).map((b, i) => {
+    const r = 12 - Math.floor(i / 9), c = 2 + (i % 9);
+    return { uid: `board${i}`, r, c, kind: 'chess', name: b.name, elite: !!b.elite, tier: b.tier,
+             items: (b.equips || []).map((eq, j) => ({ uid: `board${i}eq${j}`, kind: 'item', name: eq })) };
+  });
+  wire.legal = legalDescriptors(relay, handUids, wire.shop.slots);
   const benchSlotOf = (uid) => (typeof uid === 'string' && uid.startsWith('bench') ? +uid.slice(5) : null);
 
   let res = null, err = null;
@@ -200,10 +218,13 @@ while (!stopped) {
   } catch (e) { err = `API unreachable: ${e.message}`; }
 
   if (!res) {
-    console.error(`[bridge] ${reqId}: decision failed (${err})`);
+    console.error(`[bridge] ${reqId}: decision failed (${err}) — 将重试`);
+    lastReq = reqId; lastFailed = true; lastFailAt = Date.now();
     if (!DRY && CHANNEL === 'http') await submitPlan(reqId, [{ action: 22, reason: `模型不可用，结束休整 (${String(err).slice(0, 60)})` }], 'bridge fallback').catch(() => {});
+    await new Promise((r) => setTimeout(r, POLL * 1000));
     continue;
   }
+  lastReq = reqId; lastFailed = false;
 
   const plan = toHubIds(res.action, benchSlotOf, wire.shop?.slots);
   decisions++;
