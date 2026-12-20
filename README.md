@@ -128,6 +128,8 @@ python training/econ/full/attn/ppo_attn.py models/econ-v0.3.0.pt runs/kl05 8 800
 | `scripts/` | 运行、评估、训练用的脚本，三份条件规格，loadout 工具（`scripts/loadouts/`） |
 | `reports/kl05-final/` | 验收和训练的完整数据 |
 | `docs/` | 设计笔记、上游更新应对方案、策略效果键一览、上游 AlphaArk 的 README |
+| `live/` | 实机决策 API：观察局面 JSON → 候选/分词/前向（参考实现）→ 动作 |
+| `live-exec/` | 实机执行端桥接：接入 MaaFramework 类执行器（模拟器 / 手机）的接力通道 |
 | `env.sh` | 对局设置（规则开关、数据路径） |
 | `MODEL.md` | 模型卡 |
 
@@ -146,6 +148,17 @@ python training/econ/full/attn/ppo_attn.py models/econ-v0.3.0.pt runs/kl05 8 800
 | `scripts/loadouts/` | 生成和校验技能 loadout：`generate_loadouts.py`（重新生成需要先运行 `scripts/fetch_upstream.sh`，并装 Node.js 22+）、`validate_strategy_data.py`、`scan_missing_skills.py` |
 | `scripts/test_condition_compat.py` | 17 列的网络在条件列为 0 时与 `econ-v0.3.0` 输出完全一致 |
 | `scripts/token_check_stream.py` | 校验采集到的条件 token 与请求的条件一致 |
+
+## 实机决策（live/ 与 live-exec/）
+
+训练好的模型可以接到**真实观察到的局面**上：`live/` 是一个 HTTP 决策 API——把识别出的局面
+（手牌、商店、场上、盟约层数、卡池等，JSON，可给中文名）注入一局参考对局，用本仓库训练时的
+参考实现枚举候选、分词、前向，返回动作。公式零移植，一致性有测试背书（507 状态 / 11,782 候选
+提取→注入→逐位一致；Rust 引擎交叉核对 |Δlogit| ≤ 1.7e-5）。详见 [`live/README.md`](live/README.md)。
+
+`live-exec/` 是实机侧桥接：通过 MaaFramework 类执行器（如 bombomdragon/arknights-stronghold-hub，
+自备）的接力指挥通道接入电脑模拟器或手机，执行器负责截图识别与点击，本仓库只做决策。详见
+[`live-exec/README.md`](live-exec/README.md)。注意：实机自动化违反游戏用户协议，风险自担。
 
 ## 与上游 AlphaArk 的不同
 
