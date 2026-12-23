@@ -216,7 +216,7 @@ python training/econ/full/attn/ppo_attn.py models/econ-v0.3.0.pt runs/kl05 8 800
 
 - **`econ-v0.3.1-cond` 正式验收**：在 Linux Docker 容器中用 v0.3.1 引擎跑完 3000 条件 × 2 局 × A/B/C 三组种子（18,000 局/候选），基线 `econ-v0.3.1` 与候选均 0 错误；结果已写入 `reports/econ-v0.3.1-cond/`，逐局数据与汇总均已核对。
 - **`econ-v0.3.0-cond` 历史验收**：2026-12-23 前的 18,000 局正式验收与报告数据在 `reports/econ-v0.3.0-cond/`；2026-12-19 在 Linux x86_64 容器按使用者步骤重放过其 480 局子集（逐条件一致）并重新生成 `all_s1` loadout/tables/simdata（逐字节相同）。
-- **本次发布（2026-12-24）在当前代码上的验证**：
+- **本次发布（2026-12-23）在当前代码上的验证**：
   - 合并后的 `engine/` 在 Linux Docker（`rust:1.100.1-slim-bookworm`）中 `cargo build --release --bin sh_env` 成功（3 分 33 秒，仅编译告警）；用该二进制、v0.3.1 数据、`models/econ-v0.3.1-cond/cur` 与 `models/placement-v0.2.0.genrs` 实跑上面的快速开始 20 局：`errors=0`、`R=20/20`、`dead=0`、站位生成器 `errors=0`。
   - `scripts/test_condition_compat.py` 在 `ark-torch-gpu:local` 容器中用官方 `econ-v0.3.1` 权重通过：`COMPAT_OK`，条件列与条件嵌入为 0 时 17 列网络与官方网络输出完全一致。
   - `client/`：`node --test` 13/13 通过（含默认模型发现与激活 `econ-v0.3.1-cond`、导入 v0.3.1 工作区权重、只读对局记录与权限门控）；`npm run build` 成功；Electron Windows portable 重新打包成功。
