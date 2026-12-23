@@ -157,6 +157,17 @@ export function createGateway({ controller, auth, staticRoot }) {
       try { return json(res, 201, { model: await controller.importModel(await readBody(req)) }); }
       catch (error) { return sendError(res, error); }
     }
+    if (req.method === 'GET' && url.pathname === '/api/models/discover') {
+      if (!localOnly()) return json(res, 403, { error: '仅 PC 可发现本地模型' });
+      try { return json(res, 200, { candidates: await controller.discoverModels() }); }
+      catch (error) { return sendError(res, error); }
+    }
+    const modelItemRoute = url.pathname.match(/^\/api\/models\/([A-Za-z0-9-]+)$/);
+    if (req.method === 'DELETE' && modelItemRoute) {
+      if (!localOnly()) return json(res, 403, { error: '仅 PC 可删除模型版本' });
+      try { return json(res, 200, { ok: true, removed: await controller.removeModel(modelItemRoute[1]) }); }
+      catch (error) { return sendError(res, error); }
+    }
     const modelRoute = url.pathname.match(/^\/api\/models\/([A-Za-z0-9-]+)\/(activate|inspect)$/);
     if (req.method === 'POST' && modelRoute) {
       if (!localOnly()) return json(res, 403, { error: '仅 PC 可切换/验证模型' });

@@ -16,7 +16,8 @@
     "dist:win": "npm run build && electron-builder --win nsis portable",
     "mobile:sync": "npm run build && cap sync android",
     "mobile:open": "cap open android",
-    "mobile:run": "npm run build && cap run android"
+    "mobile:run": "npm run build && cap run android",
+    "model:import": "node scripts/import-model.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.3.4",

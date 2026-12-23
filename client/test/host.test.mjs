@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { inspectCheckpoint, ModelRegistry } from '../src/host/model-registry.mjs';
+import { inspectCheckpoint, ModelRegistry, discoverCheckpoints } from '../src/host/model-registry.mjs';
 import { DeviceAuth } from '../src/host/security.mjs';
 import { createGateway } from '../src/host/gateway.mjs';
 
@@ -85,4 +85,57 @@ test('Gateway exposes status only with a paired token', async (t) => {
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), 'https://localhost');
   assert.equal((await response.json()).includeLocal, false);
+});
+
+test('discoverCheckpoints finds workspace attention checkpoints and ModelRegistry removes only inactive versions', async (t) => {
+  const dir = await tempDir(t);
+  const roots = [path.join(workspace, 'alpha-ark-v031', 'models'), path.join(modelRepo, 'models')].filter((d) => existsSync(d));
+  const found = await discoverCheckpoints(roots, { maxDepth: 2 });
+  assert.ok(found.length >= 1);
+  assert.ok(found.every((item) => item.ok && item.metadata.kind === 'attn'));
+  assert.ok(found.some((item) => item.netPath.endsWith('econ-v0.3.1') || item.netPath.endsWith('cur')));
+  const source = found[0].netPath;
+  const registry = new ModelRegistry({ dataDir: dir });
+  await registry.init();
+  const first = await registry.importModel({ name: 'one', version: 'v1', sourcePath: source, activate: true });
+  await assert.rejects(() => registry.remove(first.id), { code: 'MODEL_ACTIVE' });
+  const second = await registry.importModel({ name: 'two', version: 'v2', sourcePath: source, activate: true });
+  const revisionDir = path.dirname(first.netPath);
+  await registry.remove(first.id);
+  assert.equal(registry.get(first.id), null);
+  assert.equal(registry.getActive().id, second.id);
+  await assert.rejects(() => fs.stat(revisionDir), { code: 'ENOENT' });
+});
+
+test('Gateway exposes model discovery and delete only to the local token', async (t) => {
+  const dir = await tempDir(t);
+  const auth = new DeviceAuth({ dataDir: dir, localToken: 'desktop-secret' });
+  await auth.init();
+  const port = 19000 + Math.floor(Math.random() * 800);
+  const removed = [];
+  const controller = {
+    config: { gatewayPort: port },
+    registry: { list: () => [] },
+    settings: () => ({ gatewayPort: port, lanEnabled: false }),
+    status: () => ({ session: { state: 'stopped' }, modelApi: { running: true }, logs: [] }),
+    discoverModels: async () => [{ netPath: 'demo', suggestedName: 'demo', hash: 'a'.repeat(64), bytes: 4, metadata: { d: 128, layers: 3, dyn: 92 }, suggestedVersion: 'workspace', alreadyImported: null }],
+    removeModel: async (id) => { removed.push(id); return { id }; },
+    updateSettings: async () => ({}),
+    on() {}, off() {},
+  };
+  const gateway = createGateway({ controller, auth, staticRoot: path.join(workspace, 'client', 'public') });
+  await gateway.start();
+  t.after(() => gateway.close());
+  const device = await auth.pair(auth.createPairing().code, 'phone');
+  const base = `http://127.0.0.1:${port}`;
+  const localDiscover = await fetch(`${base}/api/models/discover`, { headers: { authorization: 'Bearer desktop-secret' } });
+  assert.equal(localDiscover.status, 200);
+  assert.equal((await localDiscover.json()).candidates.length, 1);
+  const remoteDiscover = await fetch(`${base}/api/models/discover`, { headers: { authorization: `Bearer ${device.token}` } });
+  assert.equal(remoteDiscover.status, 403);
+  const localDelete = await fetch(`${base}/api/models/model-1`, { method: 'DELETE', headers: { authorization: 'Bearer desktop-secret' } });
+  assert.equal(localDelete.status, 200);
+  assert.deepEqual(removed, ['model-1']);
+  const remoteDelete = await fetch(`${base}/api/models/model-2`, { method: 'DELETE', headers: { authorization: `Bearer ${device.token}` } });
+  assert.equal(remoteDelete.status, 403);
 });

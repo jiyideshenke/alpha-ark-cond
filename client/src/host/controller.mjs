@@ -4,12 +4,20 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createSecureContext } from 'node:tls';
-import { ModelRegistry } from './model-registry.mjs';
+import { ModelRegistry, discoverCheckpoints } from './model-registry.mjs';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const trimLine = (line) => String(line).replace(/(authorization\s*[:=]\s*bearer\s+)\S+/ig, '$1[redacted]').slice(0, 1600);
 const redactRemoteLine = (line) => trimLine(line).replace(/(?:[A-Za-z]:\\|\\\\)[^\s"']+/g, '[local-path]').replace(/\/(?:Users|home|mnt)\/[^\s"']+/g, '[local-path]');
 const safePort = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 && Number(value) <= 65535 ? Number(value) : fallback;
+const defaultNetPathFor = (modelRepoRoot, workspaceRoot) => {
+  const candidates = [
+    path.join(modelRepoRoot, 'models', 'kl05-final', 'cur'),
+    path.join(modelRepoRoot, 'models', 'econ-v0.3.1'),
+    path.join(workspaceRoot, 'alpha-ark-v031', 'models', 'econ-v0.3.1'),
+  ];
+  return candidates.find((candidate) => existsSync(`${candidate}.json`)) || candidates[0];
+};
 const defaultConfig = ({ workspaceRoot, modelRepoRoot, spRepo }) => ({
   modelRepoRoot,
   spRepo,
@@ -39,7 +47,7 @@ export class ClientController extends EventEmitter {
     }
     this.configPath = path.join(this.dataDir, 'client-settings.json');
     this.config = defaultConfig({ workspaceRoot: this.workspaceRoot, modelRepoRoot: this.modelRepoRoot, spRepo: this.spRepoDefault });
-    this.registry = new ModelRegistry({ dataDir: this.dataDir, defaultNetPath: path.join(this.modelRepoRoot, 'models', 'kl05-final', 'cur') });
+    this.registry = new ModelRegistry({ dataDir: this.dataDir, defaultNetPath: defaultNetPathFor(this.modelRepoRoot, this.workspaceRoot) });
     this.apiChild = null;
     this.bridgeChild = null;
     this.apiInfo = null;
@@ -237,6 +245,41 @@ export class ClientController extends EventEmitter {
     return this.registry.inspectSource(id);
   }
 
+  async discoverModels() {
+    const dirs = new Set([
+      path.join(this.config.modelRepoRoot, 'models'),
+      path.join(this.workspaceRoot, 'alpha-ark-v031', 'models'),
+      path.join(this.workspaceRoot, 'models'),
+    ]);
+    for (const dir of String(process.env.CLIENT_MODEL_DIRS || '').split(path.delimiter)) if (dir && dir.trim()) dirs.add(path.resolve(dir.trim()));
+    const discovered = await discoverCheckpoints([...dirs]);
+    const existing = this.registry.list();
+    const activeId = this.registry.getActive()?.id || null;
+    return discovered.map((item) => {
+      const stem = path.basename(item.netPath);
+      const parent = path.basename(path.dirname(item.netPath));
+      const suggestedName = parent === 'models' ? stem : parent;
+      const known = existing.find((profile) => profile.hash === item.hash);
+      return {
+        netPath: item.netPath,
+        hash: item.hash,
+        bytes: item.bytes,
+        metadata: item.metadata,
+        suggestedName,
+        suggestedVersion: 'workspace',
+        alreadyImported: known ? { id: known.id, name: known.name, version: known.version, active: known.id === activeId } : null,
+      };
+    });
+  }
+
+  async removeModel(id) {
+    if (this.bridgeChild || this.session.state === 'armed' || this.session.state === 'running') throw Object.assign(new Error('请先停止会话再删除模型版本'), { code: 'SESSION_ACTIVE' });
+    const profile = await this.registry.remove(id);
+    this.#log('info', `已删除模型版本 ${profile.name} · ${profile.version}`, 'model');
+    this.#emitState();
+    return profile;
+  }
+
   async updateSettings(patch) {
     const allowed = ['modelRepoRoot', 'spRepo', 'apiPort', 'hubUrl', 'channel', 'hubRoot', 'lanEnabled', 'gatewayPort', 'tlsKeyPath', 'tlsCertPath'];
     const next = { ...this.config };
@@ -275,7 +318,7 @@ export class ClientController extends EventEmitter {
     this.config = next;
     await this.#persistConfig();
     if (previous.modelRepoRoot !== next.modelRepoRoot) {
-      this.registry = new ModelRegistry({ dataDir: this.dataDir, defaultNetPath: path.join(next.modelRepoRoot, 'models', 'kl05-final', 'cur') });
+      this.registry = new ModelRegistry({ dataDir: this.dataDir, defaultNetPath: defaultNetPathFor(next.modelRepoRoot, this.workspaceRoot) });
       await this.registry.init();
     }
     if (modelChanged) {

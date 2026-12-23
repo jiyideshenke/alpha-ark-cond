@@ -8,6 +8,7 @@ Windows PC host and mobile companion for the repository's `live/` model API.
 - Copies imported checkpoints into an application-managed immutable revision and records a combined SHA-256 fingerprint.
 - Starts `live/server.mjs` with the selected `--net` path, waits for `/health` and `/v1/info`, and runs a small `/v1/decide` smoke test.
 - Rolls back to the previous model when a candidate cannot load or fails compatibility checks.
+- Discovers valid `attn` checkpoints in the workspace model directories (model repo `models/`, `alpha-ark-v031/models/`, plus `CLIENT_MODEL_DIRS`), one-click imports them, and removes inactive imported versions.
 - Runs `live-exec/bridge.mjs` in dry-run by default. The bridge is started with `--fail-closed`, so an unavailable model does not submit the legacy `end` fallback.
 - Provides a narrow, token-protected Host Gateway for the PC UI and a paired phone companion. The model API and hub relay stay on loopback.
 
@@ -20,7 +21,13 @@ npm test
 npm start
 ```
 
-The Electron shell creates its state under the normal Electron `userData` directory. When `client/` lives inside this repository, the model API and default checkpoint are detected from the repository root. The original standalone layout with a sibling `publish/alpha-ark-cond` checkout is also supported. The runtime requires a compatible `Stronghold-Protocol` checkout; set it in Settings if the default location is not the pinned checkout used by the model API.
+The Electron shell creates its state under the normal Electron `userData` directory. When `client/` lives inside this repository, the model API and default checkpoint are detected from the repository root (including the v0.3.1 `alpha-ark-v031/models/econ-v0.3.1` checkpoint when present). The original standalone layout with a sibling `publish/alpha-ark-cond` checkout is also supported. The runtime requires a compatible `Stronghold-Protocol` checkout; set it in Settings if the default location is not the pinned checkout used by the model API.
+
+Headless model import (same registry the UI uses; `--activate` restarts and smoke-tests `live/server.mjs`):
+
+```text
+npm run model:import -- ../alpha-ark-v031/models/econ-v0.3.1-train375-net254 econ-v0.3.1-train375-net254 train375-net254 --activate --data-dir .client-state
+```
 
 For a browser-only development shell, run `npm run build` and then `CLIENT_LOCAL_TOKEN=<local-test-token> npm run host` (Git Bash) and open the printed loopback URL. Enter that token in the desktop browser's local storage as `alphaark-device-token`. The PWA is intended for a phone only after the PC has enabled HTTPS LAN access and generated a one-time pairing link. An Android shell is scaffolded with Capacitor:
 

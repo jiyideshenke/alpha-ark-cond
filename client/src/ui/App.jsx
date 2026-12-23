@@ -3,7 +3,7 @@ import { QRCodeCanvas as QRCode } from 'qrcode.react';
 import {
   Activity, AlertTriangle, ArrowDownToLine, Check, ChevronDown, CircleHelp, Cloud, Cpu, Download,
   FileKey2, Gamepad2, Gauge, HardDrive, KeyRound, Laptop, Link2, LoaderCircle, LockKeyhole,
-  Logs, Menu, MonitorCog, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScanLine, Settings2,
+  LogOut, Logs, Menu, MonitorCog, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScanLine, Settings2,
   ShieldCheck, Smartphone, Square, Trash2, Upload, Wifi, X,
 } from 'lucide-react';
 
@@ -39,7 +39,10 @@ export default function App() {
   const [models, setModels] = useState([]);
   const [settings, setSettings] = useState({ channel: 'http', hubUrl: 'http://127.0.0.1:8765', apiPort: 18787, gatewayPort: 18778, lanEnabled: false, spRepo: '', modelRepoRoot: '', hubRoot: '', tlsKeyPath: '', tlsCertPath: '' });
   const [pairingLink, setPairingLink] = useState('');
-  const [tab, setTab] = useState('overview');
+  const [tab, setTabState] = useState(() => {
+    const saved = localStorage.getItem('alphaark-tab') || 'overview';
+    return (!desktop && saved === 'settings') || !['overview', 'models', 'session', 'logs', 'settings'].includes(saved) ? 'overview' : saved;
+  });
   const [mobileMenu, setMobileMenu] = useState(false);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState(null);
@@ -48,6 +51,10 @@ export default function App() {
   const [modelForm, setModelForm] = useState({ name: '', version: '', sourcePath: '', notes: '' });
   const [newModelOpen, setNewModelOpen] = useState(false);
   const [inspections, setInspections] = useState({});
+  const [discovered, setDiscovered] = useState([]);
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const [logLevel, setLogLevel] = useState('all');
   const tokenRef = useRef('');
 
   const run = useCallback(async (label, action) => {
@@ -66,10 +73,42 @@ export default function App() {
         const nextSettings = await api('/api/settings', { token: tokenRef.current });
         setSettings((old) => ({ ...old, ...nextSettings }));
       }
+      setLinkError('');
     } catch (reason) {
-      setError(reason.message);
-      if (reason.message.includes('token')) { localStorage.removeItem('alphaark-device-token'); setToken(''); tokenRef.current = ''; }
+      setLinkError(String(reason.message || reason));
+      if (String(reason.message || '').includes('token')) { localStorage.removeItem('alphaark-device-token'); setToken(''); tokenRef.current = ''; }
     }
+  }, [desktop]);
+
+  const selectTab = useCallback((next) => {
+    setTabState(next);
+    localStorage.setItem('alphaark-tab', next);
+    setMobileMenu(false);
+  }, []);
+
+  const disconnect = useCallback(() => {
+    setError(''); setNotice(null); setLinkError('');
+    if (desktop) {
+      tokenRef.current = '';
+      setToken('');
+      void window.client?.getLocalToken().then((local) => { if (local) { tokenRef.current = local; setToken(local); } });
+      return;
+    }
+    localStorage.removeItem('alphaark-device-token');
+    tokenRef.current = '';
+    setToken('');
+    setState(initialState); setModels([]); setDiscovered([]);
+  }, [desktop]);
+
+  const loadDiscovered = useCallback(async (silent = false) => {
+    if (!desktop || !tokenRef.current) return;
+    setDiscoverBusy(true);
+    try {
+      const data = await api('/api/models/discover', { token: tokenRef.current });
+      setDiscovered(data.candidates || []);
+    } catch (reason) {
+      if (!silent) setError(reason.message || String(reason));
+    } finally { setDiscoverBusy(false); }
   }, [desktop]);
 
   useEffect(() => {
@@ -103,6 +142,10 @@ export default function App() {
   }, [token, refresh]);
 
   useEffect(() => {
+    if (tab === 'models' && token && desktop) void loadDiscovered();
+  }, [tab, token, desktop, loadDiscovered]);
+
+  useEffect(() => {
     if (!notice) return undefined;
     const timer = setTimeout(() => setNotice(null), 4200);
     return () => clearTimeout(timer);
@@ -128,6 +171,16 @@ export default function App() {
   const localUrl = desktop ? `http://127.0.0.1:${settings.gatewayPort || 18778}` : location.origin;
   const hostInfo = state.modelApi?.info;
   const compatible = hostInfo?.wire === 1 && hostInfo?.net?.dyn === hostInfo?.DYN;
+  const logCounts = useMemo(() => {
+    const logs = state.logs || [];
+    return { all: logs.length, attention: logs.filter((entry) => entry.level === 'warn' || entry.level === 'error').length, error: logs.filter((entry) => entry.level === 'error').length };
+  }, [state.logs]);
+  const visibleLogs = useMemo(() => {
+    const logs = (state.logs || []).slice().reverse();
+    if (logLevel === 'error') return logs.filter((entry) => entry.level === 'error');
+    if (logLevel === 'attention') return logs.filter((entry) => entry.level === 'warn' || entry.level === 'error');
+    return logs;
+  }, [state.logs, logLevel]);
 
   const handleImport = async () => {
     if (!modelForm.sourcePath) return setError('请选择一个模型权重文件');
@@ -135,7 +188,26 @@ export default function App() {
     if (profile?.model) {
       setNewModelOpen(false); setModelForm({ name: '', version: '', sourcePath: '', notes: '' });
       await refresh();
+      await loadDiscovered(true);
     }
+  };
+
+  const importDiscovered = async (candidate) => {
+    await run('导入模型', async () => {
+      const result = await api('/api/models/import', { token, body: { name: candidate.suggestedName, version: candidate.suggestedVersion, sourcePath: candidate.netPath, notes: '发现自工作区模型目录' } });
+      await refresh();
+      await loadDiscovered(true);
+      return result;
+    });
+  };
+
+  const removeModel = async (model) => {
+    if (!window.confirm(`删除模型版本「${model.name} · ${model.version}」？客户端存储中的受管副本会一并移除，源文件不受影响。`)) return;
+    await run('删除模型版本', async () => {
+      await api(`/api/models/${model.id}`, { token, method: 'DELETE' });
+      await refresh();
+      await loadDiscovered(true);
+    });
   };
 
   const chooseFile = async () => {
@@ -217,9 +289,10 @@ export default function App() {
         <button className="icon-button mobile-only" onClick={() => setMobileMenu(false)} aria-label="关闭菜单"><X size={19} /></button>
       </div>
       <div className="nav-label">工作台</div>
-      <nav>{navItems.map(({ id, label, icon: Icon }) => <button key={id} className={`nav-item ${tab === id ? 'active' : ''}`} onClick={() => { setTab(id); setMobileMenu(false); }}><Icon size={18} /><span>{label}</span>{id === 'logs' && state.logs?.length > 0 && <em>{state.logs.length}</em>}</button>)}</nav>
+      <nav>{navItems.map(({ id, label, icon: Icon }) => <button key={id} className={`nav-item ${tab === id ? 'active' : ''}`} onClick={() => selectTab(id)}><Icon size={18} /><span>{label}</span>{id === 'logs' && state.logs?.length > 0 && <em>{state.logs.length}</em>}</button>)}</nav>
       <div className="sidebar-bottom">
-        <div className="mini-host-card"><span className={`pulse-dot ${state.modelApi?.running ? 'online' : ''}`} /><div><b>{state.modelApi?.running ? 'Host 在线' : 'Host 未就绪'}</b><small>本机 · {state.modelApi?.port || '---'}</small></div><Wifi size={16} /></div>
+        <div className="mini-host-card"><span className={`pulse-dot ${state.modelApi?.running ? 'online' : ''}`} /><div><b>{state.modelApi?.running ? 'Host 在线' : 'Host 未就绪'}</b><small>{desktop ? `本机 · ${state.modelApi?.port || '---'}` : (gatewayBase.replace(/^https?:\/\//, '') || '未配置 Host 地址')}</small></div><Wifi size={16} /></div>
+        <button className="sidebar-disconnect" onClick={disconnect}><LogOut size={13} />{desktop ? '重新加载本机令牌' : '断开与 PC 的连接'}</button>
         <div className="version-line"><span>客户端</span><span>v0.1.0</span></div>
       </div>
     </aside>
@@ -234,6 +307,7 @@ export default function App() {
       <div className="page-wrap">
         {notice && <div className={`toast ${notice.tone}`}><span>{notice.tone === 'good' ? <Check size={16} /> : <AlertTriangle size={16} />}</span>{notice.text}<button onClick={() => setNotice(null)}><X size={15} /></button></div>}
         {error && !notice && <div className="page-alert"><AlertTriangle size={17} />{error}<button onClick={() => setError('')}><X size={15} /></button></div>}
+        {linkError && token && <div className="conn-banner"><AlertTriangle size={15} /><span>与 Host 的连接中断：{linkError}</span><button className="text-button" onClick={() => void refresh()}>重试</button></div>}
 
         {tab === 'overview' && <>
           <section className="page-heading"><div><div className="eyebrow">CONTROL CENTER</div><h1>运行总览</h1><p>查看模型加载状态与本机执行桥接器。</p></div><button className="secondary-button" onClick={() => void refresh()}><RefreshCw size={16} />刷新状态</button></section>
@@ -253,22 +327,23 @@ export default function App() {
             </section>
             <section className="panel"><div className="panel-heading"><div><h3>会话控制</h3><p>模型决策桥接到本机 relay</p></div><Gamepad2 size={18} className="panel-muted-icon" /></div>
               <div className="session-callout"><span className={`callout-icon ${statusTone(state.session?.state)}`}><Activity size={18} /></span><div><b>{stateLabel(state.session?.state)}</b><small>{state.session?.lastError || (state.bridge?.running ? 'Bridge 正在轮询 relay 状态' : '未连接执行桥接器')}</small></div></div>
-              <div className="button-row"><button className="primary-button" disabled={!!busy || state.bridge?.running || !state.modelApi?.running} onClick={() => void doAction('启动 dry-run', '/api/session/start', { mode: 'dry-run' })}><Play size={16} />启动 dry-run</button><button className="danger-soft" disabled={!!busy || !state.bridge?.running} onClick={() => void doAction('暂停 bridge', '/api/session/pause', {})}><Pause size={16} />暂停</button></div>
+              <div className="button-row">{desktop && <button className="primary-button" disabled={!!busy || state.bridge?.running || !state.modelApi?.running} onClick={() => void doAction('启动 dry-run', '/api/session/start', { mode: 'dry-run' })}><Play size={16} />启动 dry-run</button>}<button className="danger-soft" disabled={!!busy || !state.bridge?.running} onClick={() => void doAction('暂停 bridge', '/api/session/pause', {})}><Pause size={16} />暂停</button></div>
               <div className="subtle-copy"><ShieldCheck size={14} />真实执行必须在 PC 本机显式 arm；暂停不会自动关闭外部 hub。</div>
             </section>
           </div>
-          <section className="panel recent-panel"><div className="panel-heading"><div><h3>最近事件</h3><p>来自模型服务与 bridge 的状态消息</p></div><button className="text-button" onClick={() => setTab('logs')}>查看全部 <ArrowDownToLine size={14} /></button></div><LogTable logs={(state.logs || []).slice(-5).reverse()} /></section>
+          <section className="panel recent-panel"><div className="panel-heading"><div><h3>最近事件</h3><p>来自模型服务与 bridge 的状态消息</p></div><button className="text-button" onClick={() => selectTab('logs')}>查看全部 <ArrowDownToLine size={14} /></button></div><LogTable logs={(state.logs || []).slice(-5).reverse()} /></section>
         </>}
 
         {tab === 'models' && <>
           <section className="page-heading"><div><div className="eyebrow">MODEL REGISTRY</div><h1>模型版本</h1><p>管理兼容的 attention checkpoint；切换时会重启 API 并做决策检查。</p></div>{desktop && <button className="primary-button" onClick={() => setNewModelOpen(true)}><Plus size={17} />导入模型</button>}</section>
           <div className="model-info-banner"><div className="banner-icon"><HardDrive size={18} /></div><div><b>支持模型更换与后续更新</b><p>选择任意符合当前推理器格式的权重文件。客户端导入后创建不可变副本，并记录权重 + 元数据 SHA-256；更新文件请重新导入为新版本。</p></div></div>
+          {desktop && <section className="panel discover-panel"><div className="panel-heading"><div><h3>发现工作区模型</h3><p>自动扫描模型仓库与 v0.3.1 目录中的 attention 权重（需同时存在 .json 规格）；导入后会复制为受管不可变副本并校验 SHA-256。</p></div><button className="outline-button small" disabled={discoverBusy} onClick={() => void loadDiscovered()}><ScanLine size={14} />{discoverBusy ? '扫描中…' : '重新扫描'}</button></div>{discovered.length === 0 ? <div className="discover-empty">{discoverBusy ? '正在扫描模型目录…' : '未发现新的可选模型（已导入的版本不会重复出现）。'}</div> : <div className="discover-list">{discovered.map((candidate) => <div className="discover-row" key={candidate.netPath}><div className="discover-ident"><Cpu size={16} /><div><b>{candidate.suggestedName}</b><small>{`d${candidate.metadata?.d ?? '?'} · ${candidate.metadata?.layers ?? '?'} 层 · dyn ${candidate.metadata?.dyn ?? '?'} · ${fmtBytes(candidate.bytes)} · ${candidate.hash.slice(0, 14)}`}</small><code>{candidate.netPath}</code></div></div><div className="model-actions">{candidate.alreadyImported ? <span className="current-tag"><Check size={12} />已导入 {candidate.alreadyImported.name} · {candidate.alreadyImported.version}</span> : <button className="secondary-button small" disabled={!!busy || discoverBusy} onClick={() => void importDiscovered(candidate)}><Upload size={14} />导入</button>}</div></div>)}</div>}</section>}
           <div className="model-list">{models.length === 0 ? <EmptyState icon={Cpu} title="还没有模型版本" body={desktop ? '导入一个兼容 attention checkpoint 以开始。' : '请在 PC 客户端导入并选择兼容模型。'} action={desktop ? '导入模型' : null} onClick={desktop ? () => setNewModelOpen(true) : undefined} /> : models.map((model) => {
             const check = inspections[model.id];
             return <section className={`model-card ${model.active ? 'selected' : ''}`} key={model.id}>
               <div className="model-card-top"><div className="model-ident"><div className={`model-icon ${model.active ? 'current' : ''}`}><Cpu size={20} /></div><div><div className="model-name-line"><h3>{model.name}</h3>{model.active && <span className="current-tag"><Check size={12} />当前使用</span>}</div><p>{model.version} · 导入于 {new Date(model.importedAt).toLocaleDateString('zh-CN')}</p></div></div><span className="model-bytes">{fmtBytes(model.bytes)}</span></div>
               <div className="model-specs"><Spec label="模型类型" value={model.metadata?.kind || '—'} /><Spec label="结构" value={`d${model.metadata?.d || '?'} · ${model.metadata?.heads || '?'} heads · ${model.metadata?.layers || '?'} 层`} /><Spec label="动态特征" value={String(model.metadata?.dyn ?? '—')} /><Spec label="权重指纹" value={model.hash?.slice(0, 14) || '—'} mono /></div>
-              <div className="model-card-bottom"><div className={`source-check ${check ? (check.changed ? 'changed' : check.ok ? 'ok' : 'bad') : ''}`}>{check ? <>{check.changed ? <AlertTriangle size={14} /> : check.ok ? <Check size={14} /> : <AlertTriangle size={14} />}{check.changed ? '源文件已更新，副本未变' : check.ok ? '权重与元数据可读' : (check.errors || ['检查失败'])[0]}</> : <span>检查源路径文件是否有更新</span>}</div><div className="model-actions"><button className="outline-button small" disabled={!!busy} onClick={() => void checkSource(model.id)}><ScanLine size={14} />检查文件</button>{model.active ? <button className="outline-button small current-outline" disabled><Check size={14} />活动</button> : <button className="secondary-button small" disabled={!!busy || !!state.bridge?.running} onClick={() => void switchModel(model.id)}><RotateCcw size={14} />加载此版本</button>}</div></div>
+              {desktop && <div className="model-card-bottom"><div className={`source-check ${check ? (check.changed ? 'changed' : check.ok ? 'ok' : 'bad') : ''}`}>{check ? <>{check.changed ? <AlertTriangle size={14} /> : check.ok ? <Check size={14} /> : <AlertTriangle size={14} />}{check.changed ? '源文件已更新，副本未变' : check.ok ? '权重与元数据可读' : (check.errors || ['检查失败'])[0]}</> : <span>检查源路径文件是否有更新</span>}</div><div className="model-actions"><button className="outline-button small" disabled={!!busy} onClick={() => void checkSource(model.id)}><ScanLine size={14} />检查文件</button>{model.active ? <button className="outline-button small current-outline" disabled><Check size={14} />活动</button> : <><button className="secondary-button small" disabled={!!busy || !!state.bridge?.running || state.session?.state === 'armed' || state.session?.state === 'running'} onClick={() => void switchModel(model.id)}><RotateCcw size={14} />加载此版本</button><button className="outline-button small danger-outline" disabled={!!busy || !!state.bridge?.running || state.session?.state === 'armed' || state.session?.state === 'running'} onClick={() => void removeModel(model)}><Trash2 size={14} />删除</button></>}</div></div>}
             </section>;
           })}</div>
           <div className="note-card"><CircleHelp size={17} /><p>模型原文件变化不会修改已导入的活动副本。要调用更新后的模型，请导入为新版本，切换后客户端会停止旧 API、加载新权重并验证 `/health`、`/v1/info` 和决策 smoke test；失败时尝试回滚。</p></div>
@@ -281,7 +356,7 @@ export default function App() {
               <div className="steps-list"><Step n="01" title="模型 API" detail={state.modelApi?.running ? `就绪 · localhost:${state.modelApi.port}` : '不可用或正在启动'} ok={state.modelApi?.running} /><Step n="02" title="Hub relay" detail={settings.channel === 'file' ? settings.hubRoot || '未配置 hub root' : settings.hubUrl || '未配置 URL'} ok={state.bridge?.running} /><Step n="03" title="游戏执行" detail="由外部 Maa/hub 管理，不会被客户端自动启动" ok={false} /></div>
               {state.session?.state === 'needs_attention' && <div className="inline-error"><AlertTriangle size={16} />{state.session.lastError || '发生错误，请检查运行日志和外部 hub 状态'}</div>}
               <div className="session-actions">
-                {!state.bridge?.running ? (state.session?.state === 'paused' && state.session?.mode === 'dry-run' && desktop ? <button className="primary-button" disabled={!!busy || !state.modelApi?.running} onClick={() => void doAction('恢复 dry-run', '/api/session/resume', {})}><Play size={16} />恢复 dry-run</button> : <button className="primary-button" disabled={!!busy || !state.modelApi?.running} onClick={() => void doAction('启动 dry-run', '/api/session/start', { mode: 'dry-run' })}><Play size={16} />启动 dry-run</button>) : <button className="danger-soft" disabled={!!busy} onClick={() => void doAction('暂停 bridge', '/api/session/pause', {})}><Pause size={16} />暂停 bridge</button>}
+                {!state.bridge?.running ? (desktop ? (state.session?.state === 'paused' && state.session?.mode === 'dry-run' ? <button className="primary-button" disabled={!!busy || !state.modelApi?.running} onClick={() => void doAction('恢复 dry-run', '/api/session/resume', {})}><Play size={16} />恢复 dry-run</button> : <button className="primary-button" disabled={!!busy || !state.modelApi?.running} onClick={() => void doAction('启动 dry-run', '/api/session/start', { mode: 'dry-run' })}><Play size={16} />启动 dry-run</button>) : <div className="readonly-note"><Laptop size={15} /><span>手机端只可暂停或停止 bridge；启动或恢复会话请在 PC 客户端操作。</span></div>) : <button className="danger-soft" disabled={!!busy} onClick={() => void doAction('暂停 bridge', '/api/session/pause', {})}><Pause size={16} />暂停 bridge</button>}
                 <button className="outline-button" disabled={!!busy || !state.bridge?.running} onClick={() => void doAction('停止 bridge', '/api/session/stop', {})}><Square size={15} />停止</button>
               </div>
               {desktop && !state.bridge?.running && <div className="live-unlock"><div><b>真实执行</b><small>仅当外部 hub 已确认设备与游戏局面时使用。</small></div><button className="danger-button" disabled={!!busy || !state.modelApi?.running} onClick={() => setConfirmLive(true)}><LockKeyhole size={15} />Arm live</button></div>}
@@ -292,7 +367,7 @@ export default function App() {
 
         {tab === 'logs' && <>
           <section className="page-heading"><div><div className="eyebrow">EVENT STREAM</div><h1>运行日志</h1><p>进程状态和模型加载过程；认证 token 不写入日志。</p></div><button className="secondary-button" onClick={() => void refresh()}><RefreshCw size={16} />刷新</button></section>
-          <section className="panel logs-panel"><div className="panel-heading"><div><h3>最近事件</h3><p>{state.logs?.length || 0} 条 · 轮询更新</p></div><span className="live-badge"><i />LIVE</span></div><LogTable logs={(state.logs || []).slice().reverse()} /></section>
+          <section className="panel logs-panel"><div className="panel-heading"><div><h3>最近事件</h3><p>{state.logs?.length || 0} 条 · 每 2.5 秒轮询</p></div><div className="log-filters"><button className={`mini-filter ${logLevel === 'all' ? 'active' : ''}`} onClick={() => setLogLevel('all')}>全部 {logCounts.all}</button><button className={`mini-filter ${logLevel === 'attention' ? 'active' : ''}`} onClick={() => setLogLevel('attention')}>警告+ {logCounts.attention}</button><button className={`mini-filter ${logLevel === 'error' ? 'active' : ''}`} onClick={() => setLogLevel('error')}>错误 {logCounts.error}</button></div></div><LogTable logs={visibleLogs} /></section>
         </>}
 
         {tab === 'settings' && desktop && <>
@@ -331,4 +406,11 @@ function Step({ n, title, detail, ok }) { return <div className="step-row"><span
 function SafetyRow({ icon: Icon, title, detail }) { return <div className="safety-row"><span><Icon size={15} /></span><div><b>{title}</b><small>{detail}</small></div></div>; }
 function LogTable({ logs }) { return logs?.length ? <div className="log-list">{logs.map((log) => <div className="log-row" key={log.id || `${log.at}-${log.message}`}><span className={`log-dot ${log.level}`} /><time>{fmtTime(log.at)}</time><span className="log-source">{log.source}</span><p>{log.message}</p></div>)}</div> : <div className="empty-logs"><Logs size={21} /><span>暂无运行事件</span></div>; }
 function EmptyState({ icon: Icon, title, body, action, onClick }) { return <div className="empty-state"><div><Icon size={24} /></div><h3>{title}</h3><p>{body}</p>{action && <button className="primary-button" onClick={onClick}><Plus size={16} />{action}</button>}</div>; }
-function Modal({ title, children, onClose, danger = false }) { return <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}><section className={`modal-card ${danger ? 'danger-modal' : ''}`} role="dialog" aria-modal="true"><header><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={18} /></button></header>{children}</section></div>; }
+function Modal({ title, children, onClose, danger = false }) {
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}><section className={`modal-card ${danger ? 'danger-modal' : ''}`} role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={18} /></button></header>{children}</section></div>;
+}

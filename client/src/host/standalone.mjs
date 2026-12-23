@@ -13,6 +13,7 @@ const localToken = process.env.CLIENT_LOCAL_TOKEN;
 if (!localToken) throw new Error('Set CLIENT_LOCAL_TOKEN for the standalone loopback development host.');
 
 const controller = new ClientController({ projectRoot, dataDir });
+controller.config.gatewayPort = Number.isInteger(port) && port > 0 && port <= 65535 ? port : 18778;
 await controller.init();
 const auth = new DeviceAuth({ dataDir, localToken });
 await auth.init();

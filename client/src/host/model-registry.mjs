@@ -61,6 +61,37 @@ export async function inspectCheckpoint(netPath) {
   }
 }
 
+const SKIP_DISCOVERY_DIRS = new Set(['node_modules', '.git', '.gradle', 'release', 'dist', 'android', 'runs', 'logs']);
+
+/** Scan model directories (depth <= maxDepth) for "<name>" + "<name>.json" pairs that inspect as valid attention checkpoints. */
+export async function discoverCheckpoints(dirs = [], { maxDepth = 2, limit = 32 } = {}) {
+  const found = [];
+  const seen = new Set();
+  async function walk(dir, depth) {
+    if (found.length >= limit || depth > maxDepth) return;
+    let entries;
+    try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (found.length >= limit) return;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth < maxDepth && !entry.name.startsWith('.') && !SKIP_DISCOVERY_DIRS.has(entry.name)) await walk(full, depth + 1);
+        continue;
+      }
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      const base = full.slice(0, -'.json'.length);
+      if (seen.has(base)) continue;
+      seen.add(base);
+      try { if (!(await fs.stat(base)).isFile()) continue; } catch { continue; }
+      const inspected = await inspectCheckpoint(base);
+      if (inspected.ok) found.push(inspected);
+    }
+  }
+  for (const dir of dirs) if (dir) await walk(path.resolve(dir), 0);
+  found.sort((a, b) => a.netPath.localeCompare(b.netPath));
+  return found;
+}
+
 export class ModelRegistry {
   constructor({ dataDir, defaultNetPath }) {
     this.dataDir = path.resolve(dataDir);
@@ -144,6 +175,18 @@ export class ModelRegistry {
     this.store.activeId = id;
     await this.#save();
     return this.getActive();
+  }
+
+  async remove(id) {
+    const profile = this.get(id);
+    if (!profile) throw Object.assign(new Error('找不到模型版本'), { code: 'MODEL_NOT_FOUND' });
+    if (this.store.activeId === id) throw Object.assign(new Error('不能删除当前活动模型，请先切换到其他版本'), { code: 'MODEL_ACTIVE' });
+    this.store.profiles = this.store.profiles.filter((entry) => entry.id !== id);
+    await this.#save();
+    const revisionDir = path.join(this.modelDir, id);
+    const rel = path.relative(this.modelDir, path.resolve(profile.netPath));
+    if (rel && !rel.startsWith('..') && rel.split(path.sep)[0] === id) await fs.rm(revisionDir, { recursive: true, force: true });
+    return profile;
   }
 
   async inspectSource(id) {
