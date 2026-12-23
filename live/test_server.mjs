@@ -9,7 +9,7 @@ import { HERE, ROOT, open, inject, extract, decide } from './refenv.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : d; };
 const PORT = +arg('--port', 18787);
-const NET = path.resolve(arg('--net', path.join(ROOT, 'models', 'kl05-final', 'cur')));
+const NET = path.resolve(arg('--net', path.join(ROOT, 'models', 'econ-v0.3.1-cond', 'cur')));
 const BAND = process.env.ECON_BAND || 'band_bonus';
 
 const post = (p, body) => new Promise((ok, no) => {

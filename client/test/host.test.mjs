@@ -12,7 +12,7 @@ import { createGateway } from '../src/host/gateway.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workspace = path.resolve(here, '..', '..');
 const modelRepo = existsSync(path.join(workspace, 'live', 'server.mjs')) ? workspace : path.join(workspace, 'publish', 'alpha-ark-cond');
-const modelPath = path.join(modelRepo, 'models', 'kl05-final', 'cur');
+const modelPath = path.join(modelRepo, 'models', 'econ-v0.3.1-cond', 'cur');
 
 async function tempDir(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'alpha-ark-client-'));

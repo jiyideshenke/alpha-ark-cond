@@ -1,4 +1,4 @@
-# live-exec/ — 实机执行端：把 kl05-final 接到电脑模拟器和手机
+# live-exec/ — 实机执行端：把 econ-v0.3.1-cond 接到电脑模拟器和手机
 
 实机侧的接入件。**游戏客户端的截图、识别、点击由外部执行器完成**——推荐
 [bombomdragon/arknights-stronghold-hub](https://github.com/bombomdragon/arknights-stronghold-hub)

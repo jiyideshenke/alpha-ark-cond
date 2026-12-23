@@ -11,8 +11,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(here, '..');
 const repoRoot = existsSync(path.join(projectRoot, '..', 'live', 'server.mjs')) ? path.resolve(projectRoot, '..') : null;
 const sourceModel = repoRoot
-  ? path.join(repoRoot, 'models', 'kl05-final', 'cur')
-  : path.resolve(projectRoot, '..', 'publish', 'alpha-ark-cond', 'models', 'kl05-final', 'cur');
+  ? path.join(repoRoot, 'models', 'econ-v0.3.1-cond', 'cur')
+  : path.resolve(projectRoot, '..', 'publish', 'alpha-ark-cond', 'models', 'econ-v0.3.1-cond', 'cur');
 
 test('ClientController loads, switches and validates a real checkpoint without a game', { timeout: 120_000 }, async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'alpha-ark-controller-'));

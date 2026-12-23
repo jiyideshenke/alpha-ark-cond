@@ -111,7 +111,7 @@ export class ModelRegistry {
     }
     if (this.store.profiles.length === 0 && this.defaultNetPath) {
       const inspection = await inspectCheckpoint(this.defaultNetPath);
-      if (inspection.ok) await this.importModel({ name: 'kl05-final', version: 'initial', sourcePath: this.defaultNetPath, activate: true });
+      if (inspection.ok) await this.importModel({ name: 'econ-v0.3.1-cond', version: 'initial', sourcePath: this.defaultNetPath, activate: true });
     }
     await this.#save();
     return this.list();

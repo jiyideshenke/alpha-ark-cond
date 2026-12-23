@@ -5,5 +5,5 @@
 *.csv -text
 *.genrs binary
 *.pt binary
-models/kl05-final/cur binary
-models/econ-v0.3.1-train375-net254/cur binary
+models/econ-v0.3.0-cond/cur binary
+models/econ-v0.3.1-cond/cur binary

@@ -48,7 +48,7 @@ const str = (v) => (typeof v === 'string' && v !== '' ? v : null);
 const plain = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : null);
 
 /**
- * The switches kl05-final was trained and accepted with (scripts/train_env.sh, env.sh). cands.mjs reads ECON_MORPHFEAT
+ * The switches econ-v0.3.1-cond was trained and accepted with (scripts/train_env.sh, env.sh). cands.mjs reads ECON_MORPHFEAT
  * when it is imported and makeTokenizer reads SH_LOADOUT / SH_LOADOUT_ID when it is made, so they are set first; an
  * explicit environment value wins.
  */

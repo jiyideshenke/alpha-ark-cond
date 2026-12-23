@@ -1,5 +1,5 @@
 // live-exec/bridge.mjs — the bridge between the real-client harness (ArkStronghold hub, MaaFramework) and the
-// kl05-final decision API. GPL-3.0-or-later, part of the alpha-ark-cond live stack.
+// econ-v0.3.1-cond decision API. GPL-3.0-or-later, part of the alpha-ark-cond live stack.
 //
 //   hub (--brain relay)  →  debug/relay_state.json  (status "waiting_plan", the shadow env as JSON)
 //   this bridge:         →  translate the relay state into the live/ wire v1 → POST /v1/decide
@@ -237,7 +237,7 @@ while (!stopped) {
   console.log(`[bridge] ${reqId}: model=${res.action.kind} ${JSON.stringify(res.action)} → hub ${JSON.stringify(plan.map((p) => p.action))} | p=${res.prob.toFixed(3)} v=${res.value.toFixed(2)} | ${res.text} | ${res.n_scored}/${res.n_candidates} scored in ${res.ms} ms`);
   if (res.warnings?.length) console.log(`  warnings: ${res.warnings.join('; ')}`);
   if (plan.length) {
-    if (!DRY) await submitPlan(reqId, plan, `alpha-ark-cond kl05-final: ${res.text}`.slice(0, 120));
+    if (!DRY) await submitPlan(reqId, plan, `alpha-ark-cond econ-v0.3.1-cond: ${res.text}`.slice(0, 120));
     lastPlanSig = sig;
   } else console.error('  (no executable hub action for the model choice — nothing submitted)');
   if (ONCE) break;

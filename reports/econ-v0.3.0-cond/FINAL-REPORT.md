@@ -23,16 +23,16 @@
 
 ## 2. 最终权重与用法
 
-- `models/kl05-final/cur`（sh_env 导出格式，6,483,464 B）
-- `models/kl05-final/cur.json`（网络规格，2,982 B）
-- `models/kl05-final/state.pt`（训练状态，19,518,554 B，可续训）
-- `models/kl05-final/net_007.pt`（第 8 轮 torch state_dict，6,506,567 B）
+- `models/econ-v0.3.0-cond/cur`（sh_env 导出格式，6,483,464 B）
+- `models/econ-v0.3.0-cond/cur.json`（网络规格，2,982 B）
+- `models/econ-v0.3.0-cond/state.pt`（训练状态，19,518,554 B，可续训）
+- `models/econ-v0.3.0-cond/net_007.pt`（第 8 轮 torch state_dict，6,506,567 B）
 
-用法（在仓库根目录；`models/kl05-final/` 下是同一组文件）：
+用法（在仓库根目录；`models/econ-v0.3.0-cond/` 下是同一组文件）：
 ```bash
 scripts/run_condition.sh band_bonus lethaniaShip default 20 9200000 8                        # 单个条件
-scripts/acceptance.sh models/kl05-final/cur kl05-final scripts/conditions.formal.json 8     # 3000 个条件的正式验收
-python training/econ/full/attn/ppo_attn.py models/kl05-final/state.pt runs/<new_run> <iters> <games> <jobs>   # 续训
+scripts/acceptance.sh models/econ-v0.3.0-cond/cur econ-v0.3.0-cond scripts/conditions.formal.json 8     # 3000 个条件的正式验收
+python training/econ/full/attn/ppo_attn.py models/econ-v0.3.0-cond/state.pt runs/<new_run> <iters> <games> <jobs>   # 续训
 ```
 
 ## 3. 训练配方与规模
@@ -76,7 +76,7 @@ python training/econ/full/attn/ppo_attn.py models/kl05-final/state.pt runs/<new_
 
 ## 7. 交付文件
 
-随仓库发布的是 `models/kl05-final/` 和 `reports/kl05-final/` 里的文件；下面其余路径是训练机上的目录。
+随仓库发布的是 `models/econ-v0.3.0-cond/` 和 `reports/econ-v0.3.0-cond/` 里的文件；下面其余路径是训练机上的目录。
 
 - 权重/状态：`cur`、`cur.json`、`state.pt`、`net_007.pt`
 - 验收：`summary.json`（18,000 局汇总）、`compare.json`（与 v0.3.0 基线配对）、`tokens.json`（token 校验）

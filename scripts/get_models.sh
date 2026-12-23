@@ -1,26 +1,24 @@
 #!/usr/bin/env bash
-# Download the upstream AlphaArk v0.3.0 release assets into models/ and check their SHA-256 (the sums are the ones
-# GitHub reports for https://github.com/Archettto/alpha-ark/releases/tag/v0.3.0).
-#   scripts/get_models.sh          econ-v0.3.0 (+ .json, .pt): the baseline kl05-final was trained from and is compared with
-#   scripts/get_models.sh --all    also the placement generator and scorer (the generator is in the repository already)
+# Download the upstream AlphaArk v0.3.1 release assets into models/ and check their SHA-256 (the sums are the ones
+# GitHub reports for https://github.com/Archettto/alpha-ark/releases/tag/v0.3.1).
+#   scripts/get_models.sh          econ-v0.3.1 (+ .json, .pt): the official baseline econ-v0.3.1-cond was trained from and is compared with
+#   scripts/get_models.sh --all    also the placement generator / scorer (placement-v0.2.0.genrs is already shipped in models/)
 # An asset that is present with the right sum is left alone. RELEASE_REPO / RELEASE_TAG select another release.
 # Uses curl, wget or python3, whichever is there.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REPO=${RELEASE_REPO:-Archettto/alpha-ark}
-TAG=${RELEASE_TAG:-v0.3.0}
+TAG=${RELEASE_TAG:-v0.3.1}
 DEST=$ROOT/models
 mkdir -p "$DEST"
 BASE=(
-  "econ-v0.3.0                 ada427681431824c859ba67b968232b29745b1d8f49114aec7ba2be34098b131"
-  "econ-v0.3.0.json            b64b91aad4e715c2234b2abe6691124f7758ac757077980a92ee06dbd1fc7de6"
-  "econ-v0.3.0.pt              0a75ee321f4587cff48ccb4304fcaa75957fa2b962706c34f09edc5cf00a59d1"
+  "econ-v0.3.1                 bb2f8abaf42d01757da0d2415dad76da78fa77188a2cc0dfcc4f9372c853b82d"
+  "econ-v0.3.1.json            b64b91aad4e715c2234b2abe6691124f7758ac757077980a92ee06dbd1fc7de6"
+  "econ-v0.3.1.pt              e0e36cf0b4a4618f4a858a0c5d5a317a89e1a139ca1a3c9259620a0c951e2f45"
 )
 EXTRA=(
-  "placement-v0.1.0.genrs      5f449997f31c390c1328ca00ab5b4b262f62efa0a02b05f505e9ab26c34a1c7b"
-  "placement-v0.1.0.pt         137889334e32c96b2c5f6e82a3cedc6b6600778ccf8b012e2b3cdd3ab75a93e3"
-  "placement-scorer-v0.1.0.pt  554dba3c8ffb33b0ad1f213b6f7b8313c8a0bdd89970c0b4758463195257364a"
-  "placement-scorer-v0.1.0.bin 34b920377950dd3faa16dfab11d4a337c00a9f729dcb4034c5d5a070465d60f4"
+  "placement-v0.2.0.genrs      f97cef538b69e0e194a7924ef482cf2c3ec282c14700ec036704024c09bfa82a"
+  "placement-v0.2.0.pt         b5784964118a66db122afc436fba0849502b654c4b9832cf8330fe92deebf162"
 )
 [ "${1:-}" = "--all" ] && BASE+=("${EXTRA[@]}")
 

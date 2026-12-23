@@ -1,6 +1,6 @@
-# live/ — kl05-final 的实机决策 API
+# live/ — econ-v0.3.1-cond 的实机决策 API
 
-把训练好的条件模型（`models/kl05-final/`，17 列条件版注意力网络）接到"真实观察到
+把训练好的条件模型（`models/econ-v0.3.1-cond/`，17 列条件版注意力网络）接到"真实观察到
 的局面"上：一个 HTTP 服务接收**观察局面 JSON**，用本仓库训练/验收时的参考实现
 （复刻版游戏环境 + `training/econ/full/cands.mjs` + `attn.mjs`）自己完成
 候选枚举 → 分词 → 前向，返回模型选择的动作。
@@ -30,7 +30,7 @@
 # data/stronghold-protocol/…（env.sh 同款）；复刻版 checkout 由 SP_REPO 指向
 # （scripts/fetch_upstream.sh 拉取固定提交，或指向你本机的 Stronghold-Protocol 工作树）
 export SP_REPO=/path/to/Stronghold-Protocol
-node live/server.mjs --port 8787            # 默认权重 models/kl05-final/cur
+node live/server.mjs --port 8787            # 默认权重 models/econ-v0.3.1-cond/cur
 # LIVE_TOKEN=secret 可要求 Authorization: Bearer secret；LIVE_HOST=0.0.0.0 供局域网
 ```
 

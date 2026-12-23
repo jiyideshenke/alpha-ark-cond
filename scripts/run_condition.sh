@@ -4,7 +4,7 @@
 #     band     a strategy id, e.g. band_bonus (复奏); the 60 ids are listed in scripts/conditions.formal.json
 #     core     yanShip sargonShip victoriaShip kjeragShip egirShip siracusaShip kazimierzShip ursusShip iberiaShip lethaniaShip
 #     loadout  default | all_s1 | all_s2 | all_s3 | rotate   (data/loadouts)
-#     net      weights in sh_env's format, with their .json next to them (default: models/kl05-final/cur)
+#     net      weights in sh_env's format, with their .json next to them (default: models/econ-v0.3.1-cond/cur)
 #     out      output directory (default: runs/conditions/<band>_<core>_<loadout>)
 # The condition is pinned by one process, the way multi_condition.py does it for every condition; hidden cores: all six
 # with equal weight, greedy decisions, as in the formal evaluation.
@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 if [ $# -lt 6 ]; then sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; fi
 BAND=$1 CORE=$2 LOADOUT=$3 GAMES=$4 SEED0=$5 JOBS=$6
-NET=${7:-$ROOT/models/kl05-final/cur}
+NET=${7:-$ROOT/models/econ-v0.3.1-cond/cur}
 OUT=${8:-$ROOT/runs/conditions/${BAND}_${CORE}_${LOADOUT}}
 # shellcheck source=scripts/train_env.sh
 source "$ROOT/scripts/train_env.sh"

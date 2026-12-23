@@ -13,8 +13,9 @@ const redactRemoteLine = (line) => trimLine(line).replace(/(?:[A-Za-z]:\\|\\\\)[
 const safePort = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 && Number(value) <= 65535 ? Number(value) : fallback;
 const defaultNetPathFor = (modelRepoRoot, workspaceRoot) => {
   const candidates = [
-    path.join(modelRepoRoot, 'models', 'kl05-final', 'cur'),
+    path.join(modelRepoRoot, 'models', 'econ-v0.3.1-cond', 'cur'),
     path.join(modelRepoRoot, 'models', 'econ-v0.3.1'),
+    path.join(modelRepoRoot, 'models', 'econ-v0.3.0-cond', 'cur'),
     path.join(workspaceRoot, 'alpha-ark-v031', 'models', 'econ-v0.3.1'),
   ];
   return candidates.find((candidate) => existsSync(`${candidate}.json`)) || candidates[0];

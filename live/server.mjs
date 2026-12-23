@@ -21,7 +21,7 @@ import { open, decide, WIRE } from './refenv.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : d; };
 const PORT = +arg('--port', +(process.env.LIVE_PORT || 8787));
 const HOST = arg('--host', process.env.LIVE_HOST || '127.0.0.1');
-const NET = path.resolve(arg('--net', path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'models', 'kl05-final', 'cur')));
+const NET = path.resolve(arg('--net', path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'models', 'econ-v0.3.1-cond', 'cur')));
 const VERBOSE = arg('--verbose', null) != null || process.env.LIVE_VERBOSE === '1';
 const TOKEN = process.env.LIVE_TOKEN || null;
 const MAX_BODY = 8 << 20;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The 17-column condition net must reproduce econ-v0.3.0 exactly while the 5 condition columns and their embedding
-rows are zero (the kl05-final training started from that state). Needs PyTorch and the upstream weights in models/
-(econ-v0.3.0.json, econ-v0.3.0.pt: scripts/get_models.sh --baseline).
+"""The 17-column condition net must reproduce econ-v0.3.1 exactly while the 5 condition columns and their embedding
+rows are zero (the econ-v0.3.1-cond training started from econ-v0.3.1). Needs PyTorch and the upstream baseline weights
+in models/ (econ-v0.3.1.json, econ-v0.3.1.pt: scripts/get_models.sh).
 
 Example:
   python scripts/test_condition_compat.py
@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "training/econ/full/attn"))
 import model as M
 
-cfg = json.load(open(ROOT / "models/econ-v0.3.0.json", encoding="utf-8"))
-sd = torch.load(ROOT / "models/econ-v0.3.0.pt", map_location="cpu", weights_only=False)["net"]
+cfg = json.load(open(ROOT / "models/econ-v0.3.1.json", encoding="utf-8"))
+sd = torch.load(ROOT / "models/econ-v0.3.1.pt", map_location="cpu", weights_only=False)["net"]
 kwargs = dict(d=cfg["d"], layers=cfg["layers"], heads=cfg["heads"], ffn=cfg["ffn"], dyn=cfg["dyn"])
 
 # Instantiate the pre-condition architecture (TI=12, old sections only).

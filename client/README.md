@@ -22,12 +22,12 @@ npm test
 npm start
 ```
 
-The Electron shell creates its state under the normal Electron `userData` directory. When `client/` lives inside this repository, the model API and default checkpoint are detected from the repository root (including the v0.3.1 `alpha-ark-v031/models/econ-v0.3.1` checkpoint when present). The original standalone layout with a sibling `publish/alpha-ark-cond` checkout is also supported. The runtime requires a compatible `Stronghold-Protocol` checkout; set it in Settings if the default location is not the pinned checkout used by the model API.
+The Electron shell creates its state under the normal Electron `userData` directory. When `client/` lives inside this repository, the model API and default checkpoint are detected from the repository root (`models/econ-v0.3.1-cond/cur`; the legacy `models/econ-v0.3.0-cond/cur` and an `alpha-ark-v031/models/econ-v0.3.1` workspace checkpoint are also discovered). The original standalone layout with a sibling `publish/alpha-ark-cond` checkout is also supported. The runtime requires a compatible `Stronghold-Protocol` checkout; set it in Settings if the default location is not the pinned checkout used by the model API.
 
 Headless model import (same registry the UI uses; `--activate` restarts and smoke-tests `live/server.mjs`):
 
 ```text
-npm run model:import -- ../alpha-ark-v031/models/econ-v0.3.1-train375-net254 econ-v0.3.1-train375-net254 train375-net254 --activate --data-dir .client-state
+npm run model:import -- ../models/econ-v0.3.1-cond/cur econ-v0.3.1-cond net-254 --activate --data-dir .client-state
 ```
 
 For a browser-only development shell, run `npm run build` and then `CLIENT_LOCAL_TOKEN=<local-test-token> npm run host` (Git Bash) and open the printed loopback URL. Enter that token in the desktop browser's local storage as `alphaark-device-token`. The PWA is intended for a phone only after the PC has enabled HTTPS LAN access and generated a one-time pairing link. An Android shell is scaffolded with Capacitor:

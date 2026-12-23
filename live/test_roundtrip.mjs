@@ -7,7 +7,7 @@
 // pointers) and the net's forward (every logit, the value). All of it must be identical.
 //
 // --dump <file.jsonl> also writes every state in the lines `sh_env attn-check <net> <file>` reads: the Rust engine's own
-// forward of kl05-final against this file's JS forward.
+// forward of econ-v0.3.1-cond against this file's JS forward.
 //
 // usage: node live/test_roundtrip.mjs [--matches 8] [--rounds 16] [--seed 9200000] [--net <cur>] [--dump <jsonl>]
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ import { HERE, ROOT, open, inject, extract, actOf } from './refenv.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : d; };
 const MATCHES = +arg('--matches', 8), ROUNDS = +arg('--rounds', 16), SEED0 = +arg('--seed', 9200000);
-const NET = path.resolve(arg('--net', path.join(ROOT, 'models', 'kl05-final', 'cur')));
+const NET = path.resolve(arg('--net', path.join(ROOT, 'models', 'econ-v0.3.1-cond', 'cur')));
 const DUMP = arg('--dump', null);
 const BAND = process.env.ECON_BAND || 'band_bonus';
 

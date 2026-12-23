@@ -28,4 +28,4 @@ export SH_ENEMY_BUFFS=${SH_ENEMY_BUFFS-$SH_ROOT/training/econ/full/enemy_buffs_$
 # econ-v0.3.x reads the map inputs: run it with SH_MAP_FEAT=1 (v0.2.0 and older nets without). The rule switches (SH_ITEM_ROW,
 # SH_DEV_FIXES, SH_REAL_FIXES, …) get their defaults in training/econ/full/formal/formal_test.sh.
 SH_BIN=${SH_BIN:-$SH_ROOT/engine/target/release/sh_env}
-NET=${NET:-$SH_ROOT/models/econ-v0.3.1}
+NET=${NET:-$SH_ROOT/models/econ-v0.3.1-cond}

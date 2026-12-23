@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Formal per-condition evaluation: every condition of the spec x games_per_condition games, on each of the three fixed
 # seed groups A/B/C (9200000 + 1000000 * offset), greedy, then the grouped summary. This is how the published numbers of
-# kl05-final were measured (scripts/conditions.formal.json: 3000 conditions x 2 games x 3 seed groups = 18,000 games).
+# econ-v0.3.1-cond were measured (scripts/conditions.formal.json: 3000 conditions x 2 games x 3 seed groups = 18,000 games).
 #   scripts/acceptance.sh <net> <tag> <spec> [jobs=8] [runs="A B C"]
-#     net    weights in sh_env's format: models/kl05-final/cur, or models/econ-v0.3.0 (scripts/get_models.sh)
+#     net    weights in sh_env's format: models/econ-v0.3.1-cond/cur, or models/econ-v0.3.1 (scripts/get_models.sh)
 #     tag    results go to runs/formal_conditions/<tag>/ (A/ B/ C/, summary.json)
 #   SHARD=i/n runs only shard i of n into <tag>/<run>/shard_<i>; merge with
 #     python scripts/merge_shards.py --out runs/formal_conditions/<tag>/A runs/formal_conditions/<tag>/A/shard_0 ...
