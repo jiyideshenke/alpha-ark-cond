@@ -6,9 +6,11 @@ third_party/
 # into models/ (the upstream baseline: scripts/get_models.sh) stays local
 models/*
 !models/kl05-final/
+!models/econ-v0.3.1-train375-net254/
 !models/placement-v0.1.0.genrs
 *.pt
 !models/kl05-final/*.pt
+!models/econ-v0.3.1-train375-net254/*.pt
 *.genrs
 !models/placement-v0.1.0.genrs
 # run outputs (formal_test.sh writes runs/formal/<tag>/ by default; training runs write training/econ/runs/)
