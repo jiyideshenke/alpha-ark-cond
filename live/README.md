@@ -23,6 +23,10 @@
   `legal` 过滤只裁剪候选、不移动其余 logit；热请求约 40–70 ms/步（单核 CPU、
   1280 token/92 候选量级）。
 
+前两项的一致性计数在 `econ-v0.3.0-cond` 权重上测得；换用 `econ-v0.3.1-cond` 权重后，2026-12-23 在本机复测
+`live/test_server.mjs` 通过（`SERVER_OK`），服务端与进程内结果逐位一致、`legal` 过滤未移动其余候选的 logit，
+热请求约 48 ms/步。
+
 ## 运行
 
 ```bash
