@@ -33,7 +33,7 @@ test('ModelRegistry imports an immutable revision and detects source updates', a
   const dir = await tempDir(t);
   const registry = new ModelRegistry({ dataDir: dir });
   await registry.init();
-  const profile = await registry.importModel({ name: 'test-kl05', version: 'fixture', sourcePath: modelPath, activate: true });
+  const profile = await registry.importModel({ name: 'test-profile', version: 'fixture', sourcePath: modelPath, activate: true });
   assert.equal(registry.getActive().id, profile.id);
   assert.notEqual(profile.netPath, modelPath);
   assert.equal((await inspectCheckpoint(profile.netPath)).hash, profile.hash);

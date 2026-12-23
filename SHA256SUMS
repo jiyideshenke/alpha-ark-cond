@@ -1,10 +1,10 @@
-# SHA-256 of the files in the econ-v0.3.1-cond Release of this repository.
-# They are the same bytes as models/econ-v0.3.1-cond/ and models/placement-v0.2.0.genrs in the repository.
-# Legacy econ-v0.3.0-cond assets (old tag kl05-final): see models/econ-v0.3.0-cond/SHA256SUMS;
-# placement-v0.1.0.genrs 5f449997f31c390c1328ca00ab5b4b262f62efa0a02b05f505e9ab26c34a1c7b.
-# Check with: sha256sum -c SHA256SUMS   (in the directory the files were downloaded to)
+# SHA-256 of the assets in the econ-v0.3.1-cond Release.
+# Same bytes as models/econ-v0.3.1-cond/{cur,cur.json,MODEL_CARD.md,net_254.pt} and models/placement-v0.2.0.genrs.
+# Legacy econ-v0.3.0-cond assets (old tag kl05-final): models/econ-v0.3.0-cond/SHA256SUMS and placement-v0.1.0.genrs
+#   (5f449997f31c390c1328ca00ab5b4b262f62efa0a02b05f505e9ab26c34a1c7b).
+# Verify in the downloaded Release directory with: sha256sum -c SHA256SUMS
 ebe4089c2dd009dab0c88c0c125e0d5ced44876fe5070838ab29995c4f1a7f50  cur
 8e85f1b898e5aaabb582be6d82190011737161744d8a3b9da45597b82fb94069  cur.json
+df7943587c6e40c378faa68ff6acb5c8b5b86d8d98b22ff395dccfd43664bd7e  MODEL_CARD.md
 c0f1dc38c12c9bee2a373d4d88b93abacfd007ff4f8c6e634f89251f05f4b6c3  net_254.pt
-14fc58ad8da634391ca1f49ca235641826bbe5b79b93193479e825f3dfad3f1d  MODEL_CARD.md
 f97cef538b69e0e194a7924ef482cf2c3ec282c14700ec036704024c09bfa82a  placement-v0.2.0.genrs

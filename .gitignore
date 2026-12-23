@@ -2,8 +2,8 @@
 target/
 # the upstream remake: fetched and patched by scripts/fetch_upstream.sh, not committed
 third_party/
-# model weights: econ-v0.3.0-cond and the placement generator it runs with are in the repository; anything else downloaded
-# into models/ (the upstream baseline: scripts/get_models.sh) stays local
+# model weights: econ-v0.3.1-cond, econ-v0.3.0-cond and their placement generators are in the repository;
+# anything else downloaded into models/ (the upstream baseline: scripts/get_models.sh) stays local
 models/*
 !models/econ-v0.3.0-cond/
 !models/econ-v0.3.1-cond/
