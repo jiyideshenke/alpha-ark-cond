@@ -33,8 +33,9 @@ node live/server.mjs --port 8787 --host 127.0.0.1
 
 # 2) 桥接器（电脑上；hub 与 API 都在本机）
 node live-exec/bridge.mjs --hub http://127.0.0.1:8765 --api http://127.0.0.1:8787
-#   --dry        只打印决策不回填（先看几回合再放手）
+#   --dry        只打印决策不回填，持续运行直到 Ctrl+C（先看几回合再放手）
 #   --once       处理一个请求即退出（诊断用）
+#   --fail-closed 模型 API 失败时不提交“结束休整”fallback，只重试并等待恢复
 #   --channel file --hub-root <stronghold_maa 目录>   hub 用命令行 run_live.py 跑时读它的 debug/ 文件
 
 # 3) hub（它的 venv 里；模拟器先开 ADB，进卫戍协议界面）

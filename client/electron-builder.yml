@@ -1,0 +1,21 @@
+appId: com.alphaark.client
+productName: AlphaArk Client
+directories:
+  output: release
+  buildResources: public
+files:
+  - dist/**
+  - electron/**
+  - src/host/**
+  - package.json
+asar: true
+electronDist: node_modules/electron/dist
+win:
+  target:
+    - target: portable
+    - target: nsis
+  artifactName: AlphaArk-Client-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

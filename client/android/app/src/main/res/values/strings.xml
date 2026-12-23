@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AlphaArk Companion</string>
+    <string name="title_activity_main">AlphaArk Companion</string>
+    <string name="package_name">com.alphaark.client</string>
+    <string name="custom_url_scheme">com.alphaark.client</string>
+</resources>

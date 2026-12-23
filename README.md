@@ -130,6 +130,7 @@ python training/econ/full/attn/ppo_attn.py models/econ-v0.3.0.pt runs/kl05 8 800
 | `docs/` | 设计笔记、上游更新应对方案、策略效果键一览、上游 AlphaArk 的 README |
 | `live/` | 实机决策 API：观察局面 JSON → 候选/分词/前向（参考实现）→ 动作 |
 | `live-exec/` | 实机执行端桥接：接入 MaaFramework 类执行器（模拟器 / 手机）的接力通道 |
+| `client/` | 自有 PC 客户端与手机 Companion：模型版本管理、加载验证、dry-run/arm、HTTPS 配对与运行日志 |
 | `env.sh` | 对局设置（规则开关、数据路径） |
 | `MODEL.md` | 模型卡 |
 
@@ -159,6 +160,8 @@ python training/econ/full/attn/ppo_attn.py models/econ-v0.3.0.pt runs/kl05 8 800
 `live-exec/` 是实机侧桥接：通过 MaaFramework 类执行器（如 bombomdragon/arknights-stronghold-hub，
 自备）的接力指挥通道接入电脑模拟器或手机，执行器负责截图识别与点击，本仓库只做决策。详见
 [`live-exec/README.md`](live-exec/README.md)。注意：实机自动化违反游戏用户协议，风险自担。
+
+`client/` 提供自有 Windows PC 客户端和手机 Companion：启动后自动管理模型 API，可导入、校验、切换和回滚兼容模型版本；默认 dry-run，真实执行需在 PC 端显式 arm。手机通过 HTTPS 局域网 Gateway 配对，只能查看状态/日志并暂停或停止，不能直接访问模型 API 或 hub。详见 [`client/README.md`](client/README.md)。
 
 ## 与上游 AlphaArk 的不同
 

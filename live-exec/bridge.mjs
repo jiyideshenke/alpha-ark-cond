@@ -27,9 +27,10 @@ const API = arg('--api', 'http://127.0.0.1:8787').replace(/\/$/, '');
 const CHANNEL = arg('--channel', 'http');            // http | file
 const HUB_ROOT = arg('--hub-root', '');              // stronghold_maa dir with debug/relay_state.json (file channel)
 const POLL = Math.max(0.2, +arg('--poll', 1.0));     // seconds between relay-state polls (http) / file checks (file)
-const DRY = arg('--dry', null) != null || process.env.LIVE_BRIDGE_DRY === '1';
-const ONCE = arg('--once', null) != null;            // one decision, print it, exit (diagnostics)
-const VERBOSE = arg('--verbose', null) != null;
+const DRY = process.argv.includes('--dry') || process.env.LIVE_BRIDGE_DRY === '1';
+const ONCE = process.argv.includes('--once');            // one decision, print it, exit (diagnostics)
+const VERBOSE = process.argv.includes('--verbose');
+const FAIL_CLOSED = process.argv.includes('--fail-closed') || process.env.LIVE_BRIDGE_FAIL_CLOSED === '1';
 
 const fetchJson = async (url, opts = {}, timeoutMs = 10000) => {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
@@ -220,7 +221,11 @@ while (!stopped) {
   if (!res) {
     console.error(`[bridge] ${reqId}: decision failed (${err}) — 将重试`);
     lastReq = reqId; lastFailed = true; lastFailAt = Date.now();
-    if (!DRY && CHANNEL === 'http') await submitPlan(reqId, [{ action: 22, reason: `模型不可用，结束休整 (${String(err).slice(0, 60)})` }], 'bridge fallback').catch(() => {});
+    if (!DRY && CHANNEL === 'http' && FAIL_CLOSED) {
+      console.error(`  fail-closed: no hub plan submitted; waiting for recovery`);
+    } else if (!DRY && CHANNEL === 'http') {
+      await submitPlan(reqId, [{ action: 22, reason: `模型不可用，结束休整 (${String(err).slice(0, 60)})` }], 'bridge fallback').catch(() => {});
+    }
     await new Promise((r) => setTimeout(r, POLL * 1000));
     continue;
   }
@@ -235,6 +240,6 @@ while (!stopped) {
     if (!DRY) await submitPlan(reqId, plan, `alpha-ark-cond kl05-final: ${res.text}`.slice(0, 120));
     lastPlanSig = sig;
   } else console.error('  (no executable hub action for the model choice — nothing submitted)');
-  if (ONCE || DRY) break;
+  if (ONCE) break;
   await new Promise((r) => setTimeout(r, POLL * 1000));
 }

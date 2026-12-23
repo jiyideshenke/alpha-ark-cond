@@ -1,0 +1,9 @@
+{
+  "appId": "com.alphaark.client",
+  "appName": "AlphaArk Companion",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
