@@ -137,6 +137,10 @@ export function createGateway({ controller, auth, staticRoot }) {
     const localOnly = () => principal.role === 'local';
     if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, controller.status({ includeLocal: localOnly() }));
     if (req.method === 'GET' && url.pathname === '/api/models') return json(res, 200, { models: controller.registry.list().map((m) => ({ ...m, ...(localOnly() ? {} : { sourcePath: undefined, netPath: undefined }) })) });
+    if (req.method === 'GET' && url.pathname === '/api/aklive') {
+      try { return json(res, 200, await controller.akLiveStatus({ includeLocal: localOnly() })); }
+      catch (error) { return sendError(res, error); }
+    }
     if (req.method === 'GET' && url.pathname === '/api/settings') {
       if (!localOnly()) return json(res, 403, { error: '仅 PC 可查看设置' });
       return json(res, 200, controller.settings({ includeLocal: true }));

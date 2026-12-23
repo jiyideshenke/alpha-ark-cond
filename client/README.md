@@ -9,6 +9,7 @@ Windows PC host and mobile companion for the repository's `live/` model API.
 - Starts `live/server.mjs` with the selected `--net` path, waits for `/health` and `/v1/info`, and runs a small `/v1/decide` smoke test.
 - Rolls back to the previous model when a candidate cannot load or fails compatibility checks.
 - Discovers valid `attn` checkpoints in the workspace model directories (model repo `models/`, `alpha-ark-v031/models/`, plus `CLIENT_MODEL_DIRS`), one-click imports them, and removes inactive imported versions.
+- Reads `arknights-live` sidecar match records (`records/*.jsonl`, default `%APPDATA%\arknights-live\records` or `AK_RECORDS_DIR` / `AK_DATA_DIR`, overridable via the `akLiveRecordsDir` setting) **read-only** on the new 对局记录 page: capture count, latest match time/version/seat, frame count, duration and interrupted flag. Remote phones only receive redacted summaries (no local paths or file names).
 - Runs `live-exec/bridge.mjs` in dry-run by default. The bridge is started with `--fail-closed`, so an unavailable model does not submit the legacy `end` fallback.
 - Provides a narrow, token-protected Host Gateway for the PC UI and a paired phone companion. The model API and hub relay stay on loopback.
 

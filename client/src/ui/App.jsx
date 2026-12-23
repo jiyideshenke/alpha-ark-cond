@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas as QRCode } from 'qrcode.react';
 import {
-  Activity, AlertTriangle, ArrowDownToLine, Check, ChevronDown, CircleHelp, Cloud, Cpu, Download,
+  Activity, AlertTriangle, ArrowDownToLine, Check, ChevronDown, CircleHelp, Clapperboard, Cloud, Cpu, Download,
   FileKey2, Gamepad2, Gauge, HardDrive, KeyRound, Laptop, Link2, LoaderCircle, LockKeyhole,
   LogOut, Logs, Menu, MonitorCog, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScanLine, Settings2,
   ShieldCheck, Smartphone, Square, Trash2, Upload, Wifi, X,
@@ -10,6 +10,8 @@ import {
 const initialState = { model: null, modelApi: { running: false, port: 18787, info: null }, bridge: { running: false }, session: { state: 'stopped', mode: null, armed: false }, logs: [], devices: [] };
 const fmtBytes = (bytes = 0) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e3).toFixed(0)} KB`;
 const fmtTime = (value) => value ? new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(value)) : '--';
+const fmtDateTime = (value) => value ? new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value)) : '--';
+const fmtDuration = (ms) => { if (ms === null || ms === undefined) return '—'; const total = Math.max(0, Math.round(Number(ms) / 1000)); return `${Math.floor(total / 60)}分${String(total % 60).padStart(2, '0')}秒`; };
 const stateLabel = (value) => ({ stopped: '已停止', 'dry-run': '演练模式', armed: '待启动', running: '真实执行中', paused: '已暂停', needs_attention: '需要检查' }[value] || value || '未知');
 const statusTone = (value) => value === 'running' || value === 'dry-run' ? 'good' : value === 'needs_attention' ? 'bad' : value === 'armed' ? 'warn' : 'neutral';
 
@@ -37,11 +39,11 @@ export default function App() {
   const [pairing, setPairing] = useState(false);
   const [state, setState] = useState(initialState);
   const [models, setModels] = useState([]);
-  const [settings, setSettings] = useState({ channel: 'http', hubUrl: 'http://127.0.0.1:8765', apiPort: 18787, gatewayPort: 18778, lanEnabled: false, spRepo: '', modelRepoRoot: '', hubRoot: '', tlsKeyPath: '', tlsCertPath: '' });
+  const [settings, setSettings] = useState({ channel: 'http', hubUrl: 'http://127.0.0.1:8765', apiPort: 18787, gatewayPort: 18778, lanEnabled: false, spRepo: '', modelRepoRoot: '', hubRoot: '', tlsKeyPath: '', tlsCertPath: '', akLiveRecordsDir: '' });
   const [pairingLink, setPairingLink] = useState('');
   const [tab, setTabState] = useState(() => {
     const saved = localStorage.getItem('alphaark-tab') || 'overview';
-    return (!desktop && saved === 'settings') || !['overview', 'models', 'session', 'logs', 'settings'].includes(saved) ? 'overview' : saved;
+    return (!desktop && saved === 'settings') || !['overview', 'models', 'session', 'aklive', 'logs', 'settings'].includes(saved) ? 'overview' : saved;
   });
   const [mobileMenu, setMobileMenu] = useState(false);
   const [busy, setBusy] = useState('');
@@ -55,6 +57,7 @@ export default function App() {
   const [discoverBusy, setDiscoverBusy] = useState(false);
   const [linkError, setLinkError] = useState('');
   const [logLevel, setLogLevel] = useState('all');
+  const [akLive, setAkLive] = useState({ detected: false, count: 0, latest: null, recent: [] });
   const tokenRef = useRef('');
 
   const run = useCallback(async (label, action) => {
@@ -67,8 +70,8 @@ export default function App() {
   const refresh = useCallback(async () => {
     if (!tokenRef.current) return;
     try {
-      const [nextState, nextModels] = await Promise.all([api('/api/status', { token: tokenRef.current }), api('/api/models', { token: tokenRef.current })]);
-      setState(nextState); setModels(nextModels.models || []);
+      const [nextState, nextModels, nextAkLive] = await Promise.all([api('/api/status', { token: tokenRef.current }), api('/api/models', { token: tokenRef.current }), api('/api/aklive', { token: tokenRef.current })]);
+      setState(nextState); setModels(nextModels.models || []); setAkLive(nextAkLive || { detected: false, count: 0, latest: null, recent: [] });
       if (desktop) {
         const nextSettings = await api('/api/settings', { token: tokenRef.current });
         setSettings((old) => ({ ...old, ...nextSettings }));
@@ -256,6 +259,7 @@ export default function App() {
     { id: 'overview', label: '总览', icon: Gauge },
     { id: 'models', label: '模型版本', icon: Cpu },
     { id: 'session', label: '会话控制', icon: Gamepad2 },
+    { id: 'aklive', label: '对局记录', icon: Clapperboard },
     { id: 'logs', label: '运行日志', icon: Logs },
     ...(desktop ? [{ id: 'settings', label: '设置与配对', icon: Settings2 }] : []),
   ], [desktop]);
@@ -323,7 +327,7 @@ export default function App() {
           </section>
           <div className="two-col">
             <section className="panel"><div className="panel-heading"><div><h3>模型运行信息</h3><p>模型 API 与 wire 兼容性</p></div><span className={`tiny-state ${compatible ? 'good' : 'muted-state'}`}><span />{compatible ? 'COMPATIBLE' : 'CHECK'}</span></div>
-              <div className="info-list"><InfoRow label="模型服务" value={hostInfo?.net?.path ? active?.name : state.modelApi?.running ? '运行中' : '未运行'} /><InfoRow label="接口版本" value={hostInfo?.wire ? `wire v${hostInfo.wire}` : '—'} /><InfoRow label="动态特征" value={hostInfo?.net ? `${hostInfo.net.dyn} / ${hostInfo.DYN}` : '—'} /><InfoRow label="游戏数据" value={hostInfo?.version || '等待加载'} /></div>
+              <div className="info-list"><InfoRow label="模型服务" value={hostInfo?.net?.path ? active?.name : state.modelApi?.running ? '运行中' : '未运行'} /><InfoRow label="接口版本" value={hostInfo?.wire ? `wire v${hostInfo.wire}` : '—'} /><InfoRow label="动态特征" value={hostInfo?.net ? `${hostInfo.net.dyn} / ${hostInfo.DYN}` : '—'} /><InfoRow label="游戏数据" value={hostInfo?.version || '等待加载'} /><InfoRow label="Arknights Live" value={akLive.detected ? `旁路记录 ${akLive.count} 局` : '未检测到记录'} /></div>
             </section>
             <section className="panel"><div className="panel-heading"><div><h3>会话控制</h3><p>模型决策桥接到本机 relay</p></div><Gamepad2 size={18} className="panel-muted-icon" /></div>
               <div className="session-callout"><span className={`callout-icon ${statusTone(state.session?.state)}`}><Activity size={18} /></span><div><b>{stateLabel(state.session?.state)}</b><small>{state.session?.lastError || (state.bridge?.running ? 'Bridge 正在轮询 relay 状态' : '未连接执行桥接器')}</small></div></div>
@@ -365,6 +369,29 @@ export default function App() {
           <div className="panel session-meta"><div className="panel-heading"><div><h3>当前会话</h3><p>客户端控制状态，不代表游戏内状态</p></div><Activity size={17} className="panel-muted-icon" /></div><div className="meta-grid"><InfoRow label="会话状态" value={stateLabel(state.session?.state)} /><InfoRow label="模式" value={state.session?.mode || '—'} /><InfoRow label="启动时间" value={state.session?.since ? new Date(state.session.since).toLocaleString('zh-CN') : '—'} /><InfoRow label="最近错误" value={state.session?.lastError || '无'} /></div></div>
         </>}
 
+        {tab === 'aklive' && <>
+          <section className="page-heading"><div><div className="eyebrow">ARKNIGHTS LIVE SIDECAR</div><h1>对局记录</h1><p>只读旁路抓包（arknights-live）落盘的对局 .jsonl；不注入游戏、不读取内存、不执行操作。</p></div><button className="secondary-button" onClick={() => void refresh()}><RefreshCw size={16} />刷新</button></section>
+          <div className="warning-banner"><ShieldCheck size={19} /><div><b>旁路信息源 · arknights-live</b><p>arknights-live 通过 Npcap / 系统免驱动 ETW 被动抓包还原实时对局状态（v0.2.8+ 支持 MuMu 12/12.5/NX/5.0 窗口与加速器回环），每局结束保存到 records/*.jsonl。本客户端仅读取这些记录的元数据（时间、座位、版本、帧数、时长），与第一视角 OCR + ADB 自动化互补。</p></div></div>
+          <div className="aklive-grid">
+            <section className="panel"><div className="panel-heading"><div><h3>旁路抓包状态</h3><p>默认读取 %APPDATA%\arknights-live\records（可用 AK_RECORDS_DIR / AK_DATA_DIR 或下方设置覆盖）</p></div><span className={`tiny-state ${akLive.detected ? 'good' : 'muted-state'}`}><span />{akLive.detected ? 'DETECTED' : 'NOT FOUND'}</span></div>
+              <div className="info-list">
+                <InfoRow label="记录目录" value={desktop ? (akLive.recordsDir || settings.akLiveRecordsDir || '自动检测') : '仅 PC 可见'} />
+                <InfoRow label="记录局数" value={akLive.detected ? `${akLive.count} 局` : '—'} />
+                <InfoRow label="最近对局" value={akLive.latest?.createdAt ? fmtDateTime(akLive.latest.createdAt) : '—'} />
+                <InfoRow label="最近版本 / 座位" value={akLive.latest ? `${akLive.latest.gameVersion || '未知版本'} · 座位 ${akLive.latest.seat ?? '?'}` : '—'} />
+                <InfoRow label="最近时长 / 帧数" value={akLive.latest ? `${fmtDuration(akLive.latest.durationMs)} · ${akLive.latest.frames} 帧` : '—'} />
+              </div>
+              {!akLive.detected && <div className="readonly-note" style={{ marginTop: '12px' }}><Laptop size={15} /><span>未检测到记录目录：运行 arknights-live（v0.2.8+）并在 Studio 点击「开始使用」；或在 PC 设置中填写已有 records 目录。</span></div>}
+            </section>
+            <section className="panel"><div className="panel-heading"><div><h3>最近对局</h3><p>{akLive.recent?.length ? `最近 ${akLive.recent.length} 份记录` : '暂无记录'}</p></div><Clapperboard size={18} className="panel-muted-icon" /></div>
+              {akLive.recent?.length ? <div className="aklive-list">{akLive.recent.map((rec, idx) => <div className="aklive-row" key={rec.file || `${rec.createdAt || 'record'}-${idx}`}>
+                <div><b>{rec.name || `对局 ${akLive.recent.length - idx}`}</b><small>{rec.createdAt ? fmtDateTime(rec.createdAt) : '时间未知'} · {rec.gameVersion || '版本未知'} · 座位 {rec.seat ?? '?'}</small></div>
+                <div className="aklive-meta"><span>{fmtDuration(rec.durationMs)}</span><span>{rec.frames} 帧</span><span>{fmtBytes(rec.bytes)}</span>{rec.interrupted && <em>中断</em>}</div>
+              </div>)}</div> : <div className="discover-empty">{akLive.detected ? '目录中还没有 .jsonl 记录。' : '在本机运行 arknights-live 并完成一局后，记录会出现在这里。'}</div>}
+            </section>
+          </div>
+        </>}
+
         {tab === 'logs' && <>
           <section className="page-heading"><div><div className="eyebrow">EVENT STREAM</div><h1>运行日志</h1><p>进程状态和模型加载过程；认证 token 不写入日志。</p></div><button className="secondary-button" onClick={() => void refresh()}><RefreshCw size={16} />刷新</button></section>
           <section className="panel logs-panel"><div className="panel-heading"><div><h3>最近事件</h3><p>{state.logs?.length || 0} 条 · 每 2.5 秒轮询</p></div><div className="log-filters"><button className={`mini-filter ${logLevel === 'all' ? 'active' : ''}`} onClick={() => setLogLevel('all')}>全部 {logCounts.all}</button><button className={`mini-filter ${logLevel === 'attention' ? 'active' : ''}`} onClick={() => setLogLevel('attention')}>警告+ {logCounts.attention}</button><button className={`mini-filter ${logLevel === 'error' ? 'active' : ''}`} onClick={() => setLogLevel('error')}>错误 {logCounts.error}</button></div></div><LogTable logs={visibleLogs} /></section>
@@ -379,6 +406,7 @@ export default function App() {
               <label className="field-label">模型 API 端口<input type="number" min="1024" max="65535" value={settings.apiPort || 18787} onChange={(e) => setSettings((old) => ({ ...old, apiPort: Number(e.target.value) }))} /></label>
               <div className="field-label">Hub 通道<div className="segmented"><button className={settings.channel !== 'file' ? 'selected' : ''} onClick={() => setSettings((old) => ({ ...old, channel: 'http' }))}>HTTP relay</button><button className={settings.channel === 'file' ? 'selected' : ''} onClick={() => setSettings((old) => ({ ...old, channel: 'file' }))}>本地文件</button></div></div>
               {settings.channel === 'file' ? <label className="field-label">hub root<div className="path-control"><input value={settings.hubRoot || ''} onChange={(e) => setSettings((old) => ({ ...old, hubRoot: e.target.value }))} /><button className="outline-button small" onClick={() => void chooseDir('hubRoot', '选择 stronghold_maa 目录')}>浏览</button></div></label> : <label className="field-label">Hub relay URL<input value={settings.hubUrl || ''} onChange={(e) => setSettings((old) => ({ ...old, hubUrl: e.target.value }))} placeholder="http://127.0.0.1:8765" /></label>}
+              <label className="field-label">Arknights Live 记录目录（只读旁路）<div className="path-control"><input value={settings.akLiveRecordsDir || ''} onChange={(e) => setSettings((old) => ({ ...old, akLiveRecordsDir: e.target.value }))} placeholder="留空自动检测（%APPDATA%\\arknights-live\\records）" /><button className="outline-button small" onClick={() => void chooseDir('akLiveRecordsDir', '选择 arknights-live records 目录')}>浏览</button></div></label>
             </section>
             <section className="panel settings-card"><div className="panel-heading"><div><h3>手机 Companion</h3><p>受信任 LAN HTTPS，默认关闭</p></div><Smartphone size={19} className="panel-muted-icon" /></div>
               <label className="toggle-row"><span><b>启用局域网 HTTPS</b><small>只开放窄权限 Gateway；模型 API 与 hub 保持 localhost</small></span><input type="checkbox" checked={settings.lanEnabled === true} onChange={(e) => setSettings((old) => ({ ...old, lanEnabled: e.target.checked }))} /><i className="toggle-ui" /></label>

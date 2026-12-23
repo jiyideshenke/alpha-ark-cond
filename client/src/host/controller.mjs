@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createSecureContext } from 'node:tls';
 import { ModelRegistry, discoverCheckpoints } from './model-registry.mjs';
+import { AkLiveReader, resolveAkLiveRecordsDir } from './aklive.mjs';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const trimLine = (line) => String(line).replace(/(authorization\s*[:=]\s*bearer\s+)\S+/ig, '$1[redacted]').slice(0, 1600);
@@ -29,6 +30,7 @@ const defaultConfig = ({ workspaceRoot, modelRepoRoot, spRepo }) => ({
   gatewayPort: 18778,
   tlsKeyPath: '',
   tlsCertPath: '',
+  akLiveRecordsDir: '',
 });
 
 export class ClientController extends EventEmitter {
@@ -48,6 +50,7 @@ export class ClientController extends EventEmitter {
     this.configPath = path.join(this.dataDir, 'client-settings.json');
     this.config = defaultConfig({ workspaceRoot: this.workspaceRoot, modelRepoRoot: this.modelRepoRoot, spRepo: this.spRepoDefault });
     this.registry = new ModelRegistry({ dataDir: this.dataDir, defaultNetPath: defaultNetPathFor(this.modelRepoRoot, this.workspaceRoot) });
+    this.akLive = new AkLiveReader();
     this.apiChild = null;
     this.bridgeChild = null;
     this.apiInfo = null;
@@ -281,7 +284,7 @@ export class ClientController extends EventEmitter {
   }
 
   async updateSettings(patch) {
-    const allowed = ['modelRepoRoot', 'spRepo', 'apiPort', 'hubUrl', 'channel', 'hubRoot', 'lanEnabled', 'gatewayPort', 'tlsKeyPath', 'tlsCertPath'];
+    const allowed = ['modelRepoRoot', 'spRepo', 'apiPort', 'hubUrl', 'channel', 'hubRoot', 'lanEnabled', 'gatewayPort', 'tlsKeyPath', 'tlsCertPath', 'akLiveRecordsDir'];
     const next = { ...this.config };
     for (const key of allowed) if (Object.hasOwn(patch || {}, key)) next[key] = patch[key];
     next.modelRepoRoot = path.resolve(String(next.modelRepoRoot || this.modelRepoRoot));
@@ -294,6 +297,7 @@ export class ClientController extends EventEmitter {
     next.lanEnabled = next.lanEnabled === true;
     next.tlsKeyPath = String(next.tlsKeyPath || '').trim();
     next.tlsCertPath = String(next.tlsCertPath || '').trim();
+    next.akLiveRecordsDir = String(next.akLiveRecordsDir || '').trim();
     if (next.lanEnabled && (!next.tlsKeyPath || !next.tlsCertPath)) throw new Error('启用 LAN 前必须配置受信任的 TLS 证书和私钥');
     if (next.lanEnabled) {
       try {
@@ -338,6 +342,7 @@ export class ClientController extends EventEmitter {
       result.hubRoot = undefined;
       result.tlsKeyPath = undefined;
       result.tlsCertPath = undefined;
+      result.akLiveRecordsDir = undefined;
     }
     return result;
   }
@@ -369,6 +374,14 @@ export class ClientController extends EventEmitter {
       logs,
       devices: this.auth?.listDevices?.() || [],
     };
+  }
+
+  akLiveRecordsDir() {
+    return resolveAkLiveRecordsDir({ configured: this.config.akLiveRecordsDir });
+  }
+
+  async akLiveStatus({ includeLocal = false } = {}) {
+    return this.akLive.scan(this.akLiveRecordsDir(), { includeLocal });
   }
 
   attachAuth(auth) { this.auth = auth; }
