@@ -12,7 +12,11 @@ Examples (the two specifications in scripts/):
 """
 import argparse
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import strategy_ids as stable_strategy_ids  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 VERSION = "act3autochess-v3_1_1"
@@ -49,8 +53,8 @@ def allowed_bands(bands=None):
         if "mode_single_20" not in (value.get("inactiveModeIds") or [])
         and (not value.get("modeTypeList") or "SINGLE" in value["modeTypeList"])
     )
-    if len(allowed) != 60:
-        raise ValueError(f"expected 60 allowed bands, got {len(allowed)}")
+    if not allowed:
+        raise ValueError("no allowed strategy band in bands.json")
     return allowed
 
 
@@ -97,7 +101,8 @@ def main():
             row[key] = spec_path(path)
     all_bands = band_data()
     bands = allowed_bands(all_bands)
-    strategy_ids = {band: index + 1 for index, band in enumerate(sorted(all_bands)) if band in set(bands)}
+    # Frozen mapping (data/strategy_ids.json): old ids never change, new strategies are appended only.
+    strategy_ids = stable_strategy_ids.strategy_ids_for(bands)
     total = len(bands) * len(loadouts) * len(CORES)
     if not 1 <= args.conditions_per_iter <= total:
         ap.error(f"conditions-per-iter must be in [1, {total}]")

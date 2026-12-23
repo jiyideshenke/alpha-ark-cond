@@ -1,0 +1,2008 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "generate_focused_spec.py",
+  "bands": [
+    "band_amedic",
+    "band_amiya",
+    "band_bond",
+    "band_bonus",
+    "band_breakaway",
+    "band_cannot",
+    "band_clementia",
+    "band_closeout",
+    "band_copy",
+    "band_damaztic",
+    "band_dance",
+    "band_ducklord",
+    "band_egir",
+    "band_emperor",
+    "band_equipment",
+    "band_evolve",
+    "band_fang",
+    "band_fund",
+    "band_gain",
+    "band_harold",
+    "band_high",
+    "band_iberia",
+    "band_ioleta",
+    "band_jenga",
+    "band_jesica",
+    "band_kazimier",
+    "band_kjerag",
+    "band_kjerag2",
+    "band_lethania",
+    "band_limit",
+    "band_lmlee",
+    "band_mech",
+    "band_mess",
+    "band_mlynar",
+    "band_pepe",
+    "band_pith",
+    "band_prepfin",
+    "band_price",
+    "band_pudd",
+    "band_qalaisa",
+    "band_random",
+    "band_rich",
+    "band_sargon",
+    "band_sarkazb",
+    "band_sell",
+    "band_shield",
+    "band_siracusa",
+    "band_smith",
+    "band_substitute",
+    "band_support",
+    "band_survive",
+    "band_takecare",
+    "band_transfer",
+    "band_treasure",
+    "band_upgrade",
+    "band_ursus",
+    "band_victoria",
+    "band_weakness",
+    "band_yan",
+    "band_yan2"
+  ],
+  "strategy_ids": {
+    "band_amedic": 1,
+    "band_amiya": 2,
+    "band_bond": 3,
+    "band_bonus": 4,
+    "band_breakaway": 5,
+    "band_cannot": 6,
+    "band_clementia": 7,
+    "band_closeout": 8,
+    "band_copy": 9,
+    "band_damaztic": 10,
+    "band_dance": 11,
+    "band_ducklord": 12,
+    "band_egir": 13,
+    "band_emperor": 14,
+    "band_equipment": 15,
+    "band_evolve": 16,
+    "band_fang": 17,
+    "band_fund": 18,
+    "band_gain": 19,
+    "band_harold": 20,
+    "band_high": 21,
+    "band_iberia": 22,
+    "band_ioleta": 23,
+    "band_jenga": 24,
+    "band_jesica": 25,
+    "band_kazimier": 26,
+    "band_kjerag": 27,
+    "band_kjerag2": 28,
+    "band_lethania": 29,
+    "band_limit": 30,
+    "band_lmlee": 31,
+    "band_mech": 32,
+    "band_mess": 33,
+    "band_mlynar": 34,
+    "band_pepe": 35,
+    "band_pith": 36,
+    "band_prepfin": 37,
+    "band_price": 38,
+    "band_pudd": 40,
+    "band_qalaisa": 41,
+    "band_random": 42,
+    "band_rich": 43,
+    "band_sargon": 44,
+    "band_sarkazb": 45,
+    "band_sell": 46,
+    "band_shield": 47,
+    "band_siracusa": 48,
+    "band_smith": 49,
+    "band_substitute": 50,
+    "band_support": 51,
+    "band_survive": 52,
+    "band_takecare": 53,
+    "band_transfer": 54,
+    "band_treasure": 55,
+    "band_upgrade": 56,
+    "band_ursus": 57,
+    "band_victoria": 58,
+    "band_weakness": 59,
+    "band_yan": 60,
+    "band_yan2": 61
+  },
+  "loadouts": [
+    {
+      "id": 0,
+      "name": "default",
+      "loadout": "/public/home/scnvpk9v5n/alpha-ark/data/loadout_v3_1_1.json",
+      "tables": "/public/home/scnvpk9v5n/alpha-ark/engine/tables_v3_1_1.json",
+      "simdata": "/public/home/scnvpk9v5n/alpha-ark/data/simdata_v3_1_1_diy_p1.json"
+    },
+    {
+      "id": 1,
+      "name": "all_s1",
+      "loadout": "/public/home/scnvpk9v5n/多盟约多技能/loadouts/all_s1.json",
+      "tables": "/public/home/scnvpk9v5n/多盟约多技能/generated/all_s1.tables.json",
+      "simdata": "/public/home/scnvpk9v5n/多盟约多技能/generated/all_s1.simdata.json"
+    },
+    {
+      "id": 2,
+      "name": "all_s2",
+      "loadout": "/public/home/scnvpk9v5n/多盟约多技能/loadouts/all_s2.json",
+      "tables": "/public/home/scnvpk9v5n/多盟约多技能/generated/all_s2.tables.json",
+      "simdata": "/public/home/scnvpk9v5n/多盟约多技能/generated/all_s2.simdata.json"
+    },
+    {
+      "id": 3,
+      "name": "all_s3",
+      "loadout": "/public/home/scnvpk9v5n/多盟约多技能/loadouts/all_s3.json",
+      "tables": "/public/home/scnvpk9v5n/多盟约多技能/generated/all_s3.tables.json",
+      "simdata": "/public/home/scnvpk9v5n/多盟约多技能/generated/all_s3.simdata.json"
+    },
+    {
+      "id": 4,
+      "name": "rotate",
+      "loadout": "/public/home/scnvpk9v5n/多盟约多技能/loadouts/rotate.json",
+      "tables": "/public/home/scnvpk9v5n/多盟约多技能/generated/rotate.tables.json",
+      "simdata": "/public/home/scnvpk9v5n/多盟约多技能/generated/rotate.simdata.json"
+    }
+  ],
+  "cores": [
+    "yanShip",
+    "sargonShip",
+    "victoriaShip",
+    "kjeragShip",
+    "egirShip",
+    "siracusaShip",
+    "kazimierzShip",
+    "ursusShip",
+    "iberiaShip",
+    "lethaniaShip"
+  ],
+  "conditions_per_iter": 32,
+  "games_per_condition": 25,
+  "parallel": 1,
+  "seed": 170300000,
+  "focus": {
+    "impact": "artifacts\\operator-impact\\耶拉.json",
+    "operators": [
+      {
+        "request": "耶拉",
+        "chessId": "chess_char_3_08_a",
+        "name": "耶拉",
+        "bonds": [
+          "kjeragShip",
+          "miraShip"
+        ]
+      },
+      {
+        "request": "耶拉",
+        "chessId": "chess_char_3_08_b",
+        "name": "耶拉",
+        "bonds": [
+          "kjeragShip",
+          "miraShip"
+        ]
+      }
+    ],
+    "focus_pool": 390,
+    "replay_pool": 2610,
+    "iters": 8,
+    "conditions_per_iter": 32,
+    "games_per_condition": 25,
+    "replay_fraction_requested": 0.3,
+    "focus_included": 179,
+    "replay_included": 77,
+    "layout": "local-docker",
+    "schedule": "explicit block order: each block mixes focused + replay; all focus unique"
+  },
+  "conditions": [
+    {
+      "band": "band_kjerag2",
+      "core": "lethaniaShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1369
+    },
+    {
+      "band": "band_ducklord",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 553
+    },
+    {
+      "band": "band_pepe",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1723
+    },
+    {
+      "band": "band_cannot",
+      "core": "yanShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 260
+    },
+    {
+      "band": "band_rich",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2053
+    },
+    {
+      "band": "band_yan",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2943
+    },
+    {
+      "band": "band_qalaisa",
+      "core": "egirShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 1954
+    },
+    {
+      "band": "band_treasure",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2693
+    },
+    {
+      "band": "band_yan",
+      "core": "ursusShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 2907
+    },
+    {
+      "band": "band_kjerag",
+      "core": "iberiaShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1318
+    },
+    {
+      "band": "band_survive",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2513
+    },
+    {
+      "band": "band_ioleta",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1133
+    },
+    {
+      "band": "band_takecare",
+      "core": "lethaniaShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 2599
+    },
+    {
+      "band": "band_upgrade",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2703
+    },
+    {
+      "band": "band_breakaway",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 223
+    },
+    {
+      "band": "band_clementia",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 333
+    },
+    {
+      "band": "band_equipment",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 713
+    },
+    {
+      "band": "band_closeout",
+      "core": "siracusaShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 395
+    },
+    {
+      "band": "band_random",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2023
+    },
+    {
+      "band": "band_damaztic",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 453
+    },
+    {
+      "band": "band_treasure",
+      "core": "sargonShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 2661
+    },
+    {
+      "band": "band_copy",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 403
+    },
+    {
+      "band": "band_pith",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1773
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "victoriaShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1382
+    },
+    {
+      "band": "band_fang",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 843
+    },
+    {
+      "band": "band_closeout",
+      "core": "yanShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 370
+    },
+    {
+      "band": "band_survive",
+      "core": "yanShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 2530
+    },
+    {
+      "band": "band_breakaway",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 213
+    },
+    {
+      "band": "band_bond",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 113
+    },
+    {
+      "band": "band_rich",
+      "core": "egirShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 2074
+    },
+    {
+      "band": "band_iberia",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1053
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "iberiaShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1388
+    },
+    {
+      "band": "band_qalaisa",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1973
+    },
+    {
+      "band": "band_mech",
+      "core": "victoriaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 1572
+    },
+    {
+      "band": "band_egir",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 613
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "iberiaShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1358
+    },
+    {
+      "band": "band_limit",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1483
+    },
+    {
+      "band": "band_copy",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 413
+    },
+    {
+      "band": "band_kjerag",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1333
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "lethaniaShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1389
+    },
+    {
+      "band": "band_amiya",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 53
+    },
+    {
+      "band": "band_prepfin",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1813
+    },
+    {
+      "band": "band_iberia",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1063
+    },
+    {
+      "band": "band_treasure",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2673
+    },
+    {
+      "band": "band_prepfin",
+      "core": "sargonShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 1801
+    },
+    {
+      "band": "band_copy",
+      "core": "lethaniaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 429
+    },
+    {
+      "band": "band_shield",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2253
+    },
+    {
+      "band": "band_yan2",
+      "core": "yanShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 2980
+    },
+    {
+      "band": "band_damaztic",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 483
+    },
+    {
+      "band": "band_amiya",
+      "core": "yanShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 70
+    },
+    {
+      "band": "band_limit",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1493
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "ursusShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1397
+    },
+    {
+      "band": "band_victoria",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2843
+    },
+    {
+      "band": "band_siracusa",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2343
+    },
+    {
+      "band": "band_emperor",
+      "core": "sargonShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 671
+    },
+    {
+      "band": "band_iberia",
+      "core": "egirShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 1054
+    },
+    {
+      "band": "band_survive",
+      "core": "siracusaShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 2545
+    },
+    {
+      "band": "band_kjerag",
+      "core": "lethaniaShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1309
+    },
+    {
+      "band": "band_siracusa",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2313
+    },
+    {
+      "band": "band_sarkazb",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2173
+    },
+    {
+      "band": "band_mech",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1563
+    },
+    {
+      "band": "band_equipment",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 703
+    },
+    {
+      "band": "band_sargon",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2143
+    },
+    {
+      "band": "band_shield",
+      "core": "kazimierzShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 2286
+    },
+    {
+      "band": "band_gain",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 933
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "victoriaShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1372
+    },
+    {
+      "band": "band_gain",
+      "core": "iberiaShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 918
+    },
+    {
+      "band": "band_weakness",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2893
+    },
+    {
+      "band": "band_bonus",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 163
+    },
+    {
+      "band": "band_amedic",
+      "core": "kazimierzShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 26
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "victoriaShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1392
+    },
+    {
+      "band": "band_closeout",
+      "core": "sargonShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 371
+    },
+    {
+      "band": "band_kjerag",
+      "core": "iberiaShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1308
+    },
+    {
+      "band": "band_mlynar",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1683
+    },
+    {
+      "band": "band_kjerag",
+      "core": "ursusShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1337
+    },
+    {
+      "band": "band_price",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1883
+    },
+    {
+      "band": "band_kjerag",
+      "core": "victoriaShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1322
+    },
+    {
+      "band": "band_smith",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2393
+    },
+    {
+      "band": "band_rich",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2063
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "egirShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1364
+    },
+    {
+      "band": "band_price",
+      "core": "iberiaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 1858
+    },
+    {
+      "band": "band_bonus",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 173
+    },
+    {
+      "band": "band_transfer",
+      "core": "victoriaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 2602
+    },
+    {
+      "band": "band_fang",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 823
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "sargonShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1351
+    },
+    {
+      "band": "band_dance",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 523
+    },
+    {
+      "band": "band_treasure",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2663
+    },
+    {
+      "band": "band_weakness",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2853
+    },
+    {
+      "band": "band_random",
+      "core": "kazimierzShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 2016
+    },
+    {
+      "band": "band_takecare",
+      "core": "ursusShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 2567
+    },
+    {
+      "band": "band_pepe",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1713
+    },
+    {
+      "band": "band_yan2",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2963
+    },
+    {
+      "band": "band_kjerag",
+      "core": "kazimierzShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1336
+    },
+    {
+      "band": "band_fund",
+      "core": "iberiaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 858
+    },
+    {
+      "band": "band_support",
+      "core": "iberiaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 2458
+    },
+    {
+      "band": "band_closeout",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 383
+    },
+    {
+      "band": "band_kjerag",
+      "core": "kazimierzShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1346
+    },
+    {
+      "band": "band_substitute",
+      "core": "kazimierzShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 2446
+    },
+    {
+      "band": "band_support",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2453
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "sargonShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1361
+    },
+    {
+      "band": "band_sargon",
+      "core": "lethaniaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 2129
+    },
+    {
+      "band": "band_limit",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1463
+    },
+    {
+      "band": "band_ursus",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 2783
+    },
+    {
+      "band": "band_bond",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 143
+    },
+    {
+      "band": "band_sell",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2223
+    },
+    {
+      "band": "band_amedic",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 23
+    },
+    {
+      "band": "band_sargon",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2103
+    },
+    {
+      "band": "band_pith",
+      "core": "sargonShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 1781
+    },
+    {
+      "band": "band_amiya",
+      "core": "lethaniaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 79
+    },
+    {
+      "band": "band_ursus",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2793
+    },
+    {
+      "band": "band_equipment",
+      "core": "kazimierzShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 746
+    },
+    {
+      "band": "band_equipment",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 743
+    },
+    {
+      "band": "band_jenga",
+      "core": "egirShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 1174
+    },
+    {
+      "band": "band_qalaisa",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1953
+    },
+    {
+      "band": "band_pudd",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1943
+    },
+    {
+      "band": "band_lmlee",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1533
+    },
+    {
+      "band": "band_prepfin",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1843
+    },
+    {
+      "band": "band_cannot",
+      "core": "egirShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 274
+    },
+    {
+      "band": "band_pudd",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1933
+    },
+    {
+      "band": "band_kjerag",
+      "core": "yanShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1340
+    },
+    {
+      "band": "band_closeout",
+      "core": "yanShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 390
+    },
+    {
+      "band": "band_mlynar",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1673
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "kazimierzShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1396
+    },
+    {
+      "band": "band_support",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2493
+    },
+    {
+      "band": "band_mess",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1623
+    },
+    {
+      "band": "band_substitute",
+      "core": "lethaniaShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 2449
+    },
+    {
+      "band": "band_bond",
+      "core": "iberiaShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 138
+    },
+    {
+      "band": "band_pith",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1753
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "victoriaShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1362
+    },
+    {
+      "band": "band_damaztic",
+      "core": "lethaniaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 479
+    },
+    {
+      "band": "band_kjerag",
+      "core": "kazimierzShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1316
+    },
+    {
+      "band": "band_pith",
+      "core": "victoriaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 1752
+    },
+    {
+      "band": "band_jenga",
+      "core": "iberiaShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 1188
+    },
+    {
+      "band": "band_kjerag",
+      "core": "iberiaShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1348
+    },
+    {
+      "band": "band_pith",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1763
+    },
+    {
+      "band": "band_damaztic",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 473
+    },
+    {
+      "band": "band_fund",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 883
+    },
+    {
+      "band": "band_transfer",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2613
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "sargonShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1391
+    },
+    {
+      "band": "band_kazimier",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1283
+    },
+    {
+      "band": "band_kjerag",
+      "core": "siracusaShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1345
+    },
+    {
+      "band": "band_breakaway",
+      "core": "lethaniaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 209
+    },
+    {
+      "band": "band_ioleta",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1113
+    },
+    {
+      "band": "band_yan2",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2973
+    },
+    {
+      "band": "band_damaztic",
+      "core": "kazimierzShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 496
+    },
+    {
+      "band": "band_cannot",
+      "core": "ursusShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 257
+    },
+    {
+      "band": "band_weakness",
+      "core": "iberiaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 2878
+    },
+    {
+      "band": "band_closeout",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 353
+    },
+    {
+      "band": "band_iberia",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1093
+    },
+    {
+      "band": "band_kjerag",
+      "core": "kazimierzShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1326
+    },
+    {
+      "band": "band_mess",
+      "core": "kazimierzShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 1636
+    },
+    {
+      "band": "band_kazimier",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1263
+    },
+    {
+      "band": "band_substitute",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2403
+    },
+    {
+      "band": "band_kjerag",
+      "core": "ursusShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1347
+    },
+    {
+      "band": "band_qalaisa",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1983
+    },
+    {
+      "band": "band_pudd",
+      "core": "siracusaShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 1915
+    },
+    {
+      "band": "band_equipment",
+      "core": "ursusShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 737
+    },
+    {
+      "band": "band_takecare",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2573
+    },
+    {
+      "band": "band_yan2",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2993
+    },
+    {
+      "band": "band_clementia",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 343
+    },
+    {
+      "band": "band_pepe",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1743
+    },
+    {
+      "band": "band_sell",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2203
+    },
+    {
+      "band": "band_lethania",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1443
+    },
+    {
+      "band": "band_jesica",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1203
+    },
+    {
+      "band": "band_amiya",
+      "core": "siracusaShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 95
+    },
+    {
+      "band": "band_ioleta",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1123
+    },
+    {
+      "band": "band_yan",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2923
+    },
+    {
+      "band": "band_breakaway",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 243
+    },
+    {
+      "band": "band_kjerag",
+      "core": "egirShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1314
+    },
+    {
+      "band": "band_mess",
+      "core": "kazimierzShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 1606
+    },
+    {
+      "band": "band_mess",
+      "core": "ursusShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 1637
+    },
+    {
+      "band": "band_rich",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2093
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "egirShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1394
+    },
+    {
+      "band": "band_closeout",
+      "core": "sargonShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 351
+    },
+    {
+      "band": "band_evolve",
+      "core": "yanShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 770
+    },
+    {
+      "band": "band_cannot",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 293
+    },
+    {
+      "band": "band_jenga",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1173
+    },
+    {
+      "band": "band_kjerag",
+      "core": "lethaniaShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1339
+    },
+    {
+      "band": "band_closeout",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 373
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "lethaniaShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1399
+    },
+    {
+      "band": "band_breakaway",
+      "core": "egirShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 224
+    },
+    {
+      "band": "band_iberia",
+      "core": "egirShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 1074
+    },
+    {
+      "band": "band_dance",
+      "core": "siracusaShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 515
+    },
+    {
+      "band": "band_kjerag",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1303
+    },
+    {
+      "band": "band_sargon",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2113
+    },
+    {
+      "band": "band_weakness",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2863
+    },
+    {
+      "band": "band_fund",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 853
+    },
+    {
+      "band": "band_kazimier",
+      "core": "iberiaShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 1298
+    },
+    {
+      "band": "band_dance",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 513
+    },
+    {
+      "band": "band_emperor",
+      "core": "victoriaShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 662
+    },
+    {
+      "band": "band_kjerag",
+      "core": "yanShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1310
+    },
+    {
+      "band": "band_kjerag",
+      "core": "sargonShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1321
+    },
+    {
+      "band": "band_lethania",
+      "core": "ursusShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 1427
+    },
+    {
+      "band": "band_limit",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1473
+    },
+    {
+      "band": "band_emperor",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 653
+    },
+    {
+      "band": "band_amedic",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 43
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "kazimierzShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1386
+    },
+    {
+      "band": "band_cannot",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 283
+    },
+    {
+      "band": "band_kazimier",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1253
+    },
+    {
+      "band": "band_support",
+      "core": "ursusShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 2467
+    },
+    {
+      "band": "band_jesica",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1223
+    },
+    {
+      "band": "band_harold",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 983
+    },
+    {
+      "band": "band_substitute",
+      "core": "sargonShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 2421
+    },
+    {
+      "band": "band_kjerag",
+      "core": "siracusaShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1335
+    },
+    {
+      "band": "band_smith",
+      "core": "egirShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 2384
+    },
+    {
+      "band": "band_amedic",
+      "core": "lethaniaShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 19
+    },
+    {
+      "band": "band_cannot",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 253
+    },
+    {
+      "band": "band_substitute",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 2423
+    },
+    {
+      "band": "band_clementia",
+      "core": "ursusShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 327
+    },
+    {
+      "band": "band_lethania",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1423
+    },
+    {
+      "band": "band_fang",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 803
+    },
+    {
+      "band": "band_kjerag",
+      "core": "sargonShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1341
+    },
+    {
+      "band": "band_mech",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1583
+    },
+    {
+      "band": "band_pith",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1783
+    },
+    {
+      "band": "band_ducklord",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 563
+    },
+    {
+      "band": "band_yan",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 2913
+    },
+    {
+      "band": "band_sargon",
+      "core": "ursusShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 2107
+    },
+    {
+      "band": "band_gain",
+      "core": "yanShip",
+      "loadout": "all_s3",
+      "split": "replay",
+      "source_index": 930
+    },
+    {
+      "band": "band_siracusa",
+      "core": "iberiaShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 2318
+    },
+    {
+      "band": "band_fang",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 833
+    },
+    {
+      "band": "band_smith",
+      "core": "lethaniaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 2379
+    },
+    {
+      "band": "band_egir",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 643
+    },
+    {
+      "band": "band_breakaway",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 203
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "kazimierzShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1356
+    },
+    {
+      "band": "band_kjerag",
+      "core": "egirShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1304
+    },
+    {
+      "band": "band_pepe",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1733
+    },
+    {
+      "band": "band_kjerag",
+      "core": "yanShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1330
+    },
+    {
+      "band": "band_ursus",
+      "core": "victoriaShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 2792
+    },
+    {
+      "band": "band_transfer",
+      "core": "sargonShip",
+      "loadout": "all_s1",
+      "split": "replay",
+      "source_index": 2611
+    },
+    {
+      "band": "band_iberia",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 1083
+    },
+    {
+      "band": "band_ursus",
+      "core": "lethaniaShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 2779
+    },
+    {
+      "band": "band_prepfin",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1823
+    },
+    {
+      "band": "band_treasure",
+      "core": "lethaniaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 2659
+    },
+    {
+      "band": "band_smith",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 2353
+    },
+    {
+      "band": "band_kjerag2",
+      "core": "victoriaShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1352
+    },
+    {
+      "band": "band_bond",
+      "core": "lethaniaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 109
+    },
+    {
+      "band": "band_gain",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 903
+    },
+    {
+      "band": "band_kjerag",
+      "core": "kazimierzShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 1306
+    },
+    {
+      "band": "band_kjerag",
+      "core": "siracusaShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 1325
+    },
+    {
+      "band": "band_mess",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1643
+    },
+    {
+      "band": "band_upgrade",
+      "core": "ursusShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 2727
+    },
+    {
+      "band": "band_substitute",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 2433
+    },
+    {
+      "band": "band_evolve",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 753
+    },
+    {
+      "band": "band_takecare",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 2583
+    },
+    {
+      "band": "band_dance",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 533
+    },
+    {
+      "band": "band_transfer",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 2643
+    },
+    {
+      "band": "band_amedic",
+      "core": "kjeragShip",
+      "loadout": "default",
+      "split": "focus",
+      "source_index": 3
+    },
+    {
+      "band": "band_evolve",
+      "core": "kjeragShip",
+      "loadout": "all_s3",
+      "split": "focus",
+      "source_index": 783
+    },
+    {
+      "band": "band_closeout",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 363
+    },
+    {
+      "band": "band_lmlee",
+      "core": "kjeragShip",
+      "loadout": "all_s1",
+      "split": "focus",
+      "source_index": 1513
+    },
+    {
+      "band": "band_limit",
+      "core": "ursusShip",
+      "loadout": "all_s2",
+      "split": "replay",
+      "source_index": 1477
+    },
+    {
+      "band": "band_dance",
+      "core": "kazimierzShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 546
+    },
+    {
+      "band": "band_lmlee",
+      "core": "kjeragShip",
+      "loadout": "rotate",
+      "split": "focus",
+      "source_index": 1543
+    },
+    {
+      "band": "band_sell",
+      "core": "iberiaShip",
+      "loadout": "default",
+      "split": "replay",
+      "source_index": 2208
+    },
+    {
+      "band": "band_mlynar",
+      "core": "kazimierzShip",
+      "loadout": "rotate",
+      "split": "replay",
+      "source_index": 1696
+    },
+    {
+      "band": "band_copy",
+      "core": "kjeragShip",
+      "loadout": "all_s2",
+      "split": "focus",
+      "source_index": 423
+    }
+  ]
+}

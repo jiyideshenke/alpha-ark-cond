@@ -13,6 +13,37 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+// ---- strategy_id (global token int column 12): frozen mapping data/strategy_ids.json -------
+// Existing ids never change; strategies added to the game data later get appended ids (next_id + their
+// sorted position among the unknown bands). Without the file the legacy sorted-bands numbering is used.
+let STRATEGY_ID_TABLE = null;
+function strategyIdTable() {
+  if (STRATEGY_ID_TABLE) return STRATEGY_ID_TABLE;
+  let ids = new Map(), next = 1;
+  try {
+    const j = JSON.parse(fs.readFileSync(new URL('../../../../data/strategy_ids.json', import.meta.url), 'utf8'));
+    ids = new Map(Object.entries(j.ids || {}).map(([k, v]) => [k, Number(v)]));
+    let max = 0; for (const v of ids.values()) if (Number.isInteger(v) && v > max) max = v;
+    next = Number.isInteger(j.next_id) && j.next_id > max ? j.next_id : max + 1;
+  } catch {}
+  STRATEGY_ID_TABLE = { ids, next, warned: new Set() };
+  return STRATEGY_ID_TABLE;
+}
+/** strategy_id for a band (global token int column 12); 0 when the band is not in the data. */
+export function strategyCode(band, bands) {
+  if (!band || !bands || !Object.prototype.hasOwnProperty.call(bands, band)) return 0;
+  const table = strategyIdTable();
+  if (table.ids.has(band)) return table.ids.get(band);
+  const unknown = Object.keys(bands).filter((k) => !table.ids.has(k)).sort();
+  const pos = unknown.indexOf(band);
+  if (pos < 0) return 0;
+  const id = table.next + pos;
+  if (!table.warned.has(band)) {
+    table.warned.add(band);
+    console.warn('attn.mjs: strategy ' + band + ' missing from data/strategy_ids.json -> appended id ' + id);
+  }
+  return id;
+}
 export const TI = 17, TF = 32;
 const NTYPE = 5, EPS = 1e-5;
 const TEMP_SIZE = 5;
@@ -256,14 +287,16 @@ export function loadAttn(path) {
     ctemb: g('ctemb.weight').d, yemb: g('yemb.weight').d, la: L('la'), lb: L('lb'), li: L('li'), ldyn: L('ldyn'),
     q1: L('qmlp.0'), q2: L('qmlp.2'), qln: N('qln'), xq: xpart(0), xk: xpart(1), xv: xpart(2), xout: L('xattn.out_proj'),
     oln: N('out.0'), o1: L('out.1'), o2: L('out.3'),
+    pool: T['pool_emb.weight']?.d || null,   // SH_POOL_FEAT's input (a co-op net; its teammate pathway tm_* is not run here: solo games have no teammates)
   };
 }
 
 /**
  * { logits: Float32Array(K), value } for one decision: tokens (`ti` n × TI ints, `tf` n × TF floats), per candidate two
- * pointers (`ptr` K × 2, −1 none) and the candidates ({t, A, B, I, Y, dyn} as cands.mjs makes them).
+ * pointers (`ptr` K × 2, −1 none) and the candidates ({t, A, B, I, Y, dyn} as cands.mjs makes them); `tp` (SH_POOL_FEAT, the
+ * tokenizer's `tp`): the pool-copies input per token, read by a net with pool_emb.
  */
-export function forward(net, ti, tf, ptr, cands) {
+export function forward(net, ti, tf, ptr, cands, tp = null) {
   const { d } = net, n = ti.length / TI;
   // ---- token embeddings
   const x = new Float32Array(n * d), fin = new Float32Array(n * NTYPE * TF);
@@ -278,6 +311,10 @@ export function forward(net, ti, tf, ptr, cands) {
   }
   const fp = lin(net.fproj, fin, n);
   for (let k = 0; k < x.length; k++) x[k] += fp[k];
+  if (net.pool && tp) for (let t = 0; t < n; t++) {   // SH_POOL_FEAT: p_t · pool_emb[type]
+    const v = h16(tp[t]), ty = Math.min(NTYPE - 1, ti[t * TI]);
+    if (v) for (let k = 0; k < d; k++) x[t * d + k] += v * net.pool[ty * d + k];
+  }
   // ---- encoder (pre-norm)
   for (const l of net.layers) {
     const y = ln(l.ln1, x, n), qkv = lin(l.qkv, y, n);
@@ -395,8 +432,7 @@ export async function makeTokenizer({ REPO, C, V: V0 = null }) {
         ti[oi + 6] = stageCode(stageId);
         tileCounts(mapT, field).forEach((v, j) => { ti[oi + 7 + j] = v; });
       }
-      const bandIds = Object.keys(gd.raw?.bands || {}).sort();
-      ti[oi + 12] = ps.bandId && bandIds.includes(ps.bandId) ? bandIds.indexOf(ps.bandId) + 1 : 0;
+      ti[oi + 12] = strategyCode(ps.bandId, gd.raw?.bands);
       let coreMask = 0;
       if (m.bondChoice?.groups?.[m.bondChoice.picked]) for (const b of m.bondChoice.groups[m.bondChoice.picked]) { const i = CORE.indexOf(b); if (i >= 0) coreMask |= 1 << i; }
       ti[oi + 13] = coreMask; ti[oi + 14] = loadoutId; ti[oi + 15] = loadoutSig[0]; ti[oi + 16] = loadoutSig[1];
@@ -543,6 +579,17 @@ export async function makeTokenizer({ REPO, C, V: V0 = null }) {
         default: return [-1, -1];
       }
     });
-    return { ti: Int16Array.from(ti), tf: Float32Array.from(tf), ptr };
+    // SH_POOL_FEAT (stronghold-rs tokens.rs pool_feat): the pool copies left per unit / shop operator, (cap − the seat's own copies) ÷ cap;
+    // no teammates' copies: solo games
+    let tp = null;
+    if (process.env.SH_POOL_FEAT === '1') {
+      const own = new Map();
+      for (const p of pieces) { const b = gd.baseIdOf(p.id); own.set(b, (own.get(b) || 0) + (p.poolCopies || 0)); }
+      const rem = (id) => { const b = gd.baseIdOf(id), cap = m.pool?.cap?.(b) ?? 0; return cap > 0 ? Math.max(0, Math.min(1, (cap - (own.get(b) || 0)) / cap)) : 0; };
+      tp = new Float32Array(ti.length / TI);
+      for (const [p] of units) tp[unitTok.get(p.uid)] = rem(p.id);
+      for (let k = 0; k < Math.min(8, ps.shop.slots.length); k++) { const s = ps.shop.slots[k]; if (s && s.kind === 'chess' && !s.sold) tp[shopTok[k]] = rem(s.id); }
+    }
+    return { ti: Int16Array.from(ti), tf: Float32Array.from(tf), ptr, tp };
   };
 }

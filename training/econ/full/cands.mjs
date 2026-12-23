@@ -17,6 +17,11 @@ export const T = Object.fromEntries(TYPES.map((t, i) => [t, i]));
 // 选择自编 (ECON_DIY=1, diy.mjs): one type past the vocab's list (the vocab files keep their 12 types; a widened net,
 // rl/widen_diy.py, has the 13th embedding row)
 T.DIY = TYPES.length;
+// 规程 command use (ECON_CMD_CAND=1, 2026-12-16): the next type (a net with 14 type rows, rl/widen_cmd.py). Offered in the econ
+// phase when the live command row is usable (commandView), ACTIVE, NO_TARGET and its use plan is one the Rust engine ports
+// (engine/src/command.rs PLAN_PORTED: 小贾斯汀 skill_gain_gold_cd_by_gold); applied with ps.useCommand(effectId, {}). Unset: never.
+T.CMD = TYPES.length + 1;
+const CMD_CAND = process.env.ECON_CMD_CAND === '1';
 export const BONDS = ['yanShip', 'sargonShip', 'victoriaShip', 'kjeragShip', 'egirShip', 'siracusaShip', 'kazimierzShip',
   'ursusShip', 'iberiaShip', 'lethaniaShip', 'preciShip', 'swiftShip', 'skillfulShip', 'steadShip', 'deputShip', 'visiShip',
   'miraShip', 'investShip', 'raidShip', 'indomShip', 'maniShip', 'emptyShip', 'soloShip', 'suntShip', 'docShip', 'arcaneShip'];
@@ -63,6 +68,22 @@ const GN = await import(pathToFileURL(`${ECON}gains.mjs`).href);
 const { grantedBondsByMorph, ruleOption, morphSlotPolicy } = await import(pathToFileURL(`${REPO}/shared/plugins/rules.js`).href);
 const { itemForbidsDiy, chessIsDiy } = await import(pathToFileURL(`${REPO}/shared/itemRules.js`).href);
 const BM = MORPH ? await import(pathToFileURL(`${REPO}/server/match/bondsMeta.js`).href) : null;   // computeBonds, thresholdsOf
+const BC = CMD_CAND ? await import(pathToFileURL(`${REPO}/server/match/bandCommands.js`).href) : null;   // commandView, commandSkill
+// bandCommandEffects.js commandPlan's keys (the first one on the row is the plan); the ones engine/src/command.rs runs
+const CMD_PLAN_KEYS = ['skill_mark_char_inst_tag', 'skill_mark_pos_grow_use_cnt', 'skill_add_pos_effect_enemy', 'skill_next_equip_buy_discount',
+  'skill_transform_char_same_tier', 'skill_copy_char_with_equip', 'skill_act_bond_grow_garr_cnt', 'skill_upgrade_char', 'skill_gain_gold_cd_by_gold',
+  'skill_trigger_garr_event', 'skill_garr_event_extra_exec', 'skill_transform_char_up_tier', 'skill_drop_hp_to_low_gain_coin', 'skill_take_shop_char',
+  'skill_gain_all_shop_char', 'skill_sell_char_bond_layer', 'skill_refresh_shop_high_tier', 'skill_refresh_shop_bond_char', 'skill_refresh_shop_board_char',
+  'skill_change_shop_equip', 'skill_mark_shop_equip_tag', 'skill_layer_limit_grow_round', 'skill_remove_gain_bond_char', 'skill_gain_bond_char'];
+const CMD_PLAN_PORTED = ['skill_gain_gold_cd_by_gold'];
+/** the usable NO_TARGET command (ECON_CMD_CAND) → its commandView, else null */
+export function commandUsable(ps) {
+  if (!BC) return null;
+  const v = BC.commandView(ps), s = BC.commandSkill(ps);
+  if (!v || !s || !v.usable || v.type !== 'ACTIVE' || v.targetType !== 'NO_TARGET') return null;
+  const k = (s.buffs || []).map((b) => b.key).find((x) => CMD_PLAN_KEYS.includes(x));
+  return k && CMD_PLAN_PORTED.includes(k) ? v : null;
+}
 /** a piece's bonds: its own + what its 变形同构体 pair grants */
 const pieceBonds = (gd, piece, extraItem = null) => [...new Set([...(gd.chess(piece.id)?.bonds || []), ...grantedBondsByMorph([...(piece.items || []), ...(extraItem ? [extraItem] : [])], (id) => gd.item(id))])];
 const ZON = JSON.parse(fs.readFileSync(econPath('zones.json'), 'utf8'));
@@ -298,11 +319,14 @@ export function enumerate(m, ps, ctx, phase, extra = {}) {
   if (ps.shop.freeRefreshes > 0 || ps.funds >= (ps.shop.refreshPrice ?? 1)) { const c = cand(T.REFRESH, { kind: 'refresh' }); misc(c, 0, ps.shop.freeRefreshes > 0 ? 0 : (ps.shop.refreshPrice ?? 1)); out.push(c); }
   if (ps.shop.level < gd.maxShopLevel && ps.funds >= Math.max(0, ps.shop.upgradePrice)) { const c = cand(T.LEVEL, { kind: 'level' }); misc(c, 0, Math.max(0, ps.shop.upgradePrice)); out.push(c); }
   if (!ps.shop.frozen && !extra.frozeThisPrep) { const c = cand(T.FREEZE, { kind: 'freeze' }); misc(c); out.push(c); }
+  if (CMD_CAND) { const v = commandUsable(ps); if (v) { const c = cand(T.CMD, { kind: 'command', effectId: v.effectId }); misc(c, 0, v.currentCost); out.push(c); } }
   ps.shop.slots.forEach((s, i) => {
     if (!s || s.sold) return;
     const price = ps.priceOf(s);
     if (price > ps.funds) return;
-    if (ps.handSlot(s.kind) < 0 && !(s.kind === 'chess' && ps.completesChessMerge?.(s.id))) return;
+    // The real game refuses a purchase when the hand is full, even if this copy would complete a
+    // merge (stronghold-rs player.rs::buy_js returns ERR_HAND_FULL first). Do not emit an illegal Buy.
+    if (ps.handSlot(s.kind) < 0) return;
     const c = cand(T.BUY, { kind: 'buy', idx: i });
     if (s.kind === 'chess') { c.A = V.chessIdx.get(s.id) || 0; pieceDyn(m, ps, gd, { id: s.id, slot: s }, 'shop', ctx, c.dyn, 0); bondDelta(ps, gd, { id: s.id }, 0, ctx, c.dyn, 2 * PIECE_DYN); }
     else c.I = V.itemIdx.get(s.id) || 0;
@@ -359,10 +383,13 @@ export function enumerate(m, ps, ctx, phase, extra = {}) {
   const mc = {};                                                       // ECON_MORPHFEAT: bonds now / greyed set, computed once when needed
   for (const it of benchItems) {
     const rec = gd.item(it.id); if (!rec || rec.itemType !== 'EQUIP') continue;
+    // Same legality as effects.rs Hook::Equip: the two 博士投影 forms reject an already-golden target.
+    const rejectsGoldenTarget = Array.isArray(rec.buffs) && rec.buffs.some((b) => b && (b.key === 'equip_round_start_upgrade_char' || b.key === 'use_equip_upgrade_char'));
     for (const [p, loc] of equipTargets) {
       const cap = typeof gd.equipSlots === 'function' ? gd.equipSlots(p.id) : 2;
       const consume = typeof rec.kind === 'string' && rec.kind.startsWith('consume_on_equip');
       if (!consume && (p.items?.length || 0) >= cap) continue;
+      if (rejectsGoldenTarget && gd.chess(p.id)?.isGolden) continue;
       if (ps._diyRecords?.size && chessIsDiy(gd.chess(p.id)) && itemForbidsDiy(rec)) continue;   // 信标: not on a 自选 piece (the game refuses it)
       const c = cand(T.EQUIP, { kind: 'equip', item: it.uid, target: p.uid });
       c.I = V.itemIdx.get(it.id) || 0; c.B = V.chessIdx.get(p.id) || 0; pieceDyn(m, ps, gd, p, loc, ctx, c.dyn, PIECE_DYN);
@@ -396,6 +423,7 @@ export function apply(m, ps, c) {
     case 'refresh': return tryDo(() => ps.refresh());
     case 'level': return tryDo(() => ps.levelUp());
     case 'freeze': return tryDo(() => ps.freeze());
+    case 'command': return tryDo(() => ps.useCommand(a.effectId, {}));
     case 'buy': return tryDo(() => ps.buy(a.idx));
     case 'sell': return tryDo(() => ps.sell(a.uid));
     case 'destroy': return tryDo(() => ps.destroy(a.uid));
@@ -492,6 +520,7 @@ export function describe(m, ps, c, extra = {}) {
     case 'refresh': return ps.shop.freeRefreshes > 0 ? '刷新（免费）' : '刷新';
     case 'level': return `升级商店 → ${ps.shop.level + 1} 级（${Math.max(0, ps.shop.upgradePrice)} 资金）`;
     case 'freeze': return '锁店';
+    case 'command': return `使用指令 ${a.effectId}`;
     case 'buy': { const s2 = ps.shop.slots[a.idx]; if (!s2) return '买 ?'; return s2.kind === 'chess' ? `买 ${cn(s2.id)}（${gd.tierOf?.(s2.id) ?? ''}阶，${ps.priceOf(s2)} 资金）` : `买装备 ${inm(s2.id)}（${ps.priceOf(s2)} 资金）`; }
     case 'sell': { const l = ps.find(a.uid); return `卖${l?.area === 'board' ? '场上的' : ''} ${pc(a.uid)}`; }
     case 'destroy': return `销毁 ${pc(a.uid)}`;
